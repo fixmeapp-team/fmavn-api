@@ -1,0 +1,35 @@
+# fmavn-api: Laravel for Go, API-only
+
+The FixMeApp REST API, built on Laravel for Go (`go.laravel.com`, version pinned in `go.mod`). It serves JSON only: no web routes, sessions, views, Inertia or frontend toolchain (ADR 0001). The framework's bundled skills under `.agents/skills/` were written for full-stack apps; ignore their Inertia, view, session and form-redirect parts.
+
+## Sources of truth
+
+- **API contract**: `fmavn-contracts` (`dist/openapi.yaml`). Paths, fields, status codes and error codes come from the contract; never invent an endpoint that is not in it.
+- **Decisions**: `docs/adr/` here (framework, database layout) and `fmavn-contracts/docs/adr/` (decisions that span repositories).
+- **Naming**: `.claude/skills/naming-conventions` for names in code; names on the wire follow the contract. Names fixed by the framework (`Options`, `All`, `Schedule`, `Index`/`Show`/`Store` handlers) or by the contract are exceptions.
+
+## Project layout
+
+- `main.go`, `bootstrap/app.go`: application options; routes are mounted under `/v1` (`APIPrefix`).
+- `routes/api.go`: contract routes.
+- `support/apiproblems/`: turns every error response into RFC 9457 problem details (`application/problem+json`) with a stable `code`. Domain errors choose their code by implementing `GetProblemCode()`.
+- `database/migrations/`: framework tables (cache, jobs). Business modules add their own migrations in their own PostgreSQL schema (ADR 0002).
+- `commands/`, `jobs/`, `listeners/`, `services/`: registries the framework reads; nothing is discovered automatically, so register every command, job and listener.
+- `tests/`: `tests.New(t)` builds the app with its own test database copy.
+
+Business-domain modules (`identity`, `catalog`, `booking` …) arrive with FMG-55.
+
+## Commands
+
+- Run the API: `laravel dev` (rebuilds on change) or `go run . serve --port 8080`
+- Run migrations: `laravel migrate` or `go run . migrate`
+- Tests: `go test ./...` (needs PostgreSQL; see README)
+- Vet: `go vet ./...` — Format: `gofmt -w .`
+- Check the framework docs for the installed version: `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`
+
+## Conventions
+
+- Read the installed framework docs before using a framework API; never guess from Laravel PHP or other Go frameworks.
+- Keep handlers thin; put business rules in plain Go functions inside their module so framework upgrades touch the edges only (ADR 0001).
+- Every error response is problem+json; do not write JSON error bodies by hand.
+- Write HTTP feature tests through `tests.New(t)` and unit tests next to plain functions; do not test framework behaviour itself.

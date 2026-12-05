@@ -73,3 +73,8 @@ junit*.xml
 # Misc
 tmp/
 temp/
+
+# Laravel for Go (fmavn-api)
+/app
+/storage/framework/
+!/storage/logs/
