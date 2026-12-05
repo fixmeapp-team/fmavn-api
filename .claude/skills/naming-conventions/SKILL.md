@@ -135,6 +135,9 @@ Only names that something outside our control fixes:
 - Rust's `new` constructor convention;
 - names a framework looks up by convention, such as an Eloquent relation (`posts()`), a Laravel attribute accessor, a PHPUnit `setUp`, a Blade component property or a route parameter;
 - names that copy PHP itself: token kinds that mirror `T_*` names, PHP function names in an extension (`strlen`), and PHP keywords;
-- file and directory names fixed by tools (`Cargo.toml`, `mod.rs`, `lib.rs`, `main.rs`, `tests.rs`, `artisan`).
+- file and directory names fixed by tools (`Cargo.toml`, `mod.rs`, `lib.rs`, `main.rs`, `tests.rs`, `artisan`);
+- field, parameter and enum value names fixed by the API contract (`fmavn-contracts`) or by clients generated from it, such as `status` or `total` on a booking model.
 
-When one of these forces a name, leave it as it is; everything you name around it still follows the rules.
+When one of these forces a name, leave it as it is; everything you name around it still follows the rules. For example, a generated `Booking` model keeps `status`, but a domain class you write from it uses `bookingStatus`.
+
+These rules cover names in code. Names on the wire (JSON fields, paths, query parameters) follow `fmavn-contracts/docs/conventions/api-naming.md`.
