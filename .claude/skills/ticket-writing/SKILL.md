@@ -18,7 +18,8 @@ Every ticket is one of three kinds. Pick the kind first, then fill **every** sec
 
 ## Where tickets go
 
-- Tracker: **Linear**, team **FixMe General** (`FMG`), unless the user names another.
+- Tracker: **Linear**, team **FixMe General** (`FMG`), project **FixMeApp 2027**, unless the user names another.
+- Every epic, ticket and bug goes in the project, including sub-tickets of an epic.
 - Titles:
   - Epic: plain outcome, no prefix, e.g. `Engineering conventions for the FMAVN rebuild`.
   - Ticket: `[Feat]: ...` or `[Impr]: ...` followed by the outcome, e.g. `[Feat]: Set up the ADR log in fmavn-contracts`.
