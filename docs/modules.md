@@ -83,7 +83,7 @@ The contract comes first: a new module starts in `fmavn-contracts`. Then, using 
    }
    ```
 
-2. Create `sample/routes.go`:
+2. Create `sample/routes.go` (move handlers to `handlers.go` once there are several):
 
    ```go
    package sample
@@ -91,10 +91,15 @@ The contract comes first: a new module starts in `fmavn-contracts`. Then, using 
    import (
    	"go.laravel.com/config"
    	"go.laravel.com/routing"
+   	"go.laravel.com/web"
    )
 
    func registerRoutes(apiRouter *routing.Router, appConfig *config.Config) {
    	apiRouter.Get("/samples", listSamples)
+   }
+
+   func listSamples(webRequest *web.Request) *web.Response {
+   	return web.JSON(map[string]string{"status": "ok"})
    }
    ```
 
