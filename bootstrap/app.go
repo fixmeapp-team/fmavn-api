@@ -54,10 +54,11 @@ func Options() laravel.Options {
 	return laravel.Options{
 		Packages: businessModules,
 
+		// Health stays empty: the contract's GET /v1/health replaces the
+		// framework's HTML health page (system/routes.go).
 		Routes: laravel.Routes{
 			API:       routes.API,
 			APIPrefix: "/v1",
-			Health:    "/up",
 		},
 		Errors: web.Errors{
 			Respond: apiproblems.RespondWithProblem,

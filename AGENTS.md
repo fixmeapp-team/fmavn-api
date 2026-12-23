@@ -16,7 +16,7 @@ The FixMeApp REST API, built on Laravel for Go (`go.laravel.com`, version pinned
 - `support/apiproblems/`: turns every error response into RFC 9457 problem details (`application/problem+json`) with a stable `code`. Domain errors choose their code by implementing `GetProblemCode()`.
 - `database/migrations/`: framework tables (cache, jobs). Business modules keep their own migrations in `<module>/migrations/`, in their own PostgreSQL schema (ADR 0002).
 - `commands/`, `jobs/`, `listeners/`, `services/`: app-wide registries the framework reads. Nothing is discovered automatically: a module registers its commands, jobs and listeners in its `module.go`.
-- `tests/`: `tests.New(t)` builds the app with its own test database copy. `tests/architecture/` checks module registration and boundaries.
+- `tests/`: `tests.New(t)` builds the app with its own test database copy. `tests/architecture/` checks module registration and boundaries. `tests/contract/` checks a response body against a schema of the pinned contract: call `contract.AssertMatchesSchema` in the feature test of every endpoint.
 
 ## Commands
 
