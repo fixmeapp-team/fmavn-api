@@ -73,7 +73,7 @@ Examples:
 
 ## 5. PR description
 
-Always these three sections, in this order:
+Always these sections, in this order:
 
 ```markdown
 ## 1. Why
@@ -88,21 +88,19 @@ Always these three sections, in this order:
 3. Tested: what was run and the result, by the ticket's test ids (A1, M1 …).
 4. Not tested: what was not run, and why.
 
-## 3. What to review / decisions to make
-
-**Review**
+## 3. What to review
 
 1. A main thing to look at, with the file, and what to check there.
 
-**Decide**
+## 4. Decisions to make
 
 1. A question the reviewer must answer, with the options and your recommendation.
 ```
 
-- Every list is an ordered list (`1.`, `2.` …), nested lists too, so that people can refer to an item by its number, such as "Review 2". Never use bullets or checkboxes.
+- Every list is an ordered list (`1.`, `2.` …), nested lists too, so that people can refer to an item by its number, such as "3.2" for the second item of section 3. Never use bullets or checkboxes.
 - **Why** gives reasons, not a list of changes.
-- **Review** lists the main things only, not every file. Include anything that differs from the ticket.
-- Leave out **Decide** when there is nothing to decide. Never make up a decision.
+- **What to review** lists the main things only, not every file. Include anything that differs from the ticket.
+- Leave out **Decisions to make** when there is nothing to decide. Never make up a decision.
 - Report a test as passed only when you ran it and saw it pass on this branch.
 - Write for someone who has not read the ticket: short sentences, no filler. Link to files and ADRs instead of repeating them.
 - The `fmavn-*` repos are public: no secrets, customer data or internal addresses in the title, description, commits or screenshots.
