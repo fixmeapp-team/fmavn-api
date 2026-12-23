@@ -83,22 +83,23 @@ Always these three sections, in this order:
 
 ## 2. Background Context
 
-- Ticket: [FMA-58](<Linear URL>)
-- What the reader must know first: the situation today, related PRs, ADRs or tickets, limits.
-- Tested: what was run and the result, by the ticket's test ids (A1, M1 …).
-- Not tested: what was not run, and why.
+1. Ticket: [FMA-58](<Linear URL>)
+2. What the reader must know first: the situation today, related PRs, ADRs or tickets, limits.
+3. Tested: what was run and the result, by the ticket's test ids (A1, M1 …).
+4. Not tested: what was not run, and why.
 
 ## 3. What to review / decisions to make
 
 **Review**
 
-- A main thing to look at, with the file, and what to check there.
+1. A main thing to look at, with the file, and what to check there.
 
 **Decide**
 
-- A question the reviewer must answer, with the options and your recommendation.
+1. A question the reviewer must answer, with the options and your recommendation.
 ```
 
+- Every list is an ordered list (`1.`, `2.` …), nested lists too, so that people can refer to an item by its number, such as "Review 2". Never use bullets or checkboxes.
 - **Why** gives reasons, not a list of changes.
 - **Review** lists the main things only, not every file. Include anything that differs from the ticket.
 - Leave out **Decide** when there is nothing to decide. Never make up a decision.
