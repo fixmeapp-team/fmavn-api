@@ -14,7 +14,7 @@ A PR is ready when a reviewer can understand it from its description alone, ever
 - Start from the latest `main`. Never commit to `main`.
 - With a ticket: use the branch name Linear gives (`gitBranchName`, e.g. `tracnguyenp/fma-55-feat-organize-the-api-into-business`), and move the ticket to **In Progress**.
 - Without a ticket: `claude/<short-topic>`, or your own name instead of `claude`.
-- One ticket per PR. Work you find on the way that the ticket does not need gets its own ticket (`ticket-writing` skill), and a line under "Notes for review".
+- One ticket per PR. Work you find on the way that the ticket does not need gets its own ticket (`ticket-writing` skill), and a line under Background Context.
 
 ## 2. Check before you push
 
@@ -23,46 +23,66 @@ A PR is ready when a reviewer can understand it from its description alone, ever
 3. For a new check or test, break the rule on purpose once to see it fail, then undo that.
 4. Read your own full diff: the repo's skills are followed, docs match the code, and there are no secrets, debug code, temporary files or unrelated changes.
 
-## 3. Commit
+## 3. Commit and PR title
 
-- Subject: `FMA-55: Organize the API into business-domain modules`. Ticket id, colon, then what the commit does, starting with a verb. Without a ticket, leave the id out.
-- Body, when the subject is not enough: what changed and why, in a few lines.
-- Ticket ids use the team key Linear shows today (`FMA`). Older commits and docs say `FMG` for the same tickets.
-- Do not rewrite commits that are already under review; add new ones.
+Every commit subject and every PR title has this form:
 
-## 4. Title and description
-
-The title has the same form as a commit subject and describes the whole PR.
-
-Use this template. Leave a section out only when it would be empty.
-
-```markdown
-## Summary
-
-[FMA-55](<Linear URL>): one or two sentences on what this PR does and why.
-
-- What changed, one item per part that matters to a reviewer.
-
-## Notes for review
-
-1. **Short point.** Decisions you made, anything that differs from the ticket, known limits, and what is left for another ticket.
-
-## Tests
-
-Automated:
-- [x] A1 what was checked: the result
-- [ ] A5 what was not checked: why
-
-Manual:
-- [x] M1 what was done: the result
-- [ ] M2 what the reviewer should do: the expected result
+```
+[ticket-code] feature|improvement|bugfix(mainDomain): short description
 ```
 
-- Tick only what you ran and saw pass on this branch. Never tick a box because it should pass.
-- Use the ticket's test ids. Without a ticket, list the checks you ran.
+Examples:
+
+```
+[FMA-55] feature(modules): organize the API into business-domain modules
+[FMA-58] feature(ci): add checks on every pull request
+[FMA-39] improvement(booking): make the reminder time configurable per service
+[FMA-40] bugfix(promotion): apply the voucher to the booking total
+```
+
+- **ticket-code**: the Linear id with the key Linear shows today (`FMA`). Older commits and docs say `FMG` for the same tickets.
+- **Type**: one of the three words, matching the ticket's label: `Feature` is `feature`, `Improvement` is `improvement`, `Bug` is `bugfix`.
+- **mainDomain**: the one area the change is mostly about, in lowercase. For product code, the business module (`booking`, `wallet`, `identity` …). Otherwise the technical area (`ci`, `docker`, `database`, `docs`, `skills`).
+- **Short description**: what the change does, starting with a lowercase verb, with no full stop.
+- **No ticket?** Ask whether to create one (`ticket-writing` skill). Leave out `[ticket-code]` only when the user says to go on without a ticket.
+- Add a commit body when the subject is not enough: what changed and why, in a few lines.
+- Do not rewrite commits that are already pushed for review; add new ones.
+
+## 4. PR description
+
+Always these three sections, in this order:
+
+```markdown
+## 1. Why
+
+1. A reason why we need this PR.
+2. Another reason.
+
+## 2. Background Context
+
+- Ticket: [FMA-58](<Linear URL>)
+- What the reader must know first: the situation today, related PRs, ADRs or tickets, limits.
+- Tested: what was run and the result, by the ticket's test ids (A1, M1 …).
+- Not tested: what was not run, and why.
+
+## 3. What to review / decisions to make
+
+**Review**
+
+- A main thing to look at, with the file, and what to check there.
+
+**Decide**
+
+- A question the reviewer must answer, with the options and your recommendation.
+```
+
+- **Why** gives reasons, not a list of changes.
+- **Review** lists the main things only, not every file. Include anything that differs from the ticket.
+- Leave out **Decide** when there is nothing to decide. Never make up a decision.
+- Report a test as passed only when you ran it and saw it pass on this branch.
 - Write for someone who has not read the ticket: short sentences, no filler. Link to files and ADRs instead of repeating them.
 - The `fmavn-*` repos are public: no secrets, customer data or internal addresses in the title, description, commits or screenshots.
-- For a visible UI change, add before and after screenshots.
+- For a visible UI change, add before and after screenshots to Background Context.
 
 ## 5. Open
 
@@ -83,7 +103,7 @@ gh api repos/<owner>/<repo>/pulls -f title="<title>" -f head=<branch> -f base=ma
 - Open a draft only when the work is not finished, and say what is missing.
 - Reviewers are requested through `CODEOWNERS`; do not add others unless asked.
 
-**The same change in several repos** (such as a shared skill): use the same branch name, title and description in each, say in the summary which repos get it, and compare checksums to show that the files are identical.
+**The same change in several repos** (such as a shared skill): use the same branch name, title and description in each, say under Background Context which repos get it, and compare checksums to show that the files are identical.
 
 ## 6. Follow it until it is ready
 
@@ -91,7 +111,7 @@ gh api repos/<owner>/<repo>/pulls -f title="<title>" -f head=<branch> -f base=ma
 2. **CI fails**: find the cause, fix it, and run the same check locally before pushing. Never skip or weaken a test to get green.
 3. **Merge conflict**: merge `main` into the branch and run the checks again.
 4. **Review comment**: confirm it in the code. Then fix it, or answer with the reason not to; reply in the thread, and resolve it once it is handled. Ask the ticket's owner when a comment changes the scope or needs a product decision.
-5. Update the description when the PR changes: ticked tests, notes, title.
+5. Update the title and description when the PR changes, including the test results.
 
 The PR is ready when CI is green on the latest commit, every thread is resolved and there is no conflict. `main` also needs one code owner approval. If the repo has no CI, say that; never call it green.
 
