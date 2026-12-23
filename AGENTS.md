@@ -11,13 +11,12 @@ The FixMeApp REST API, built on Laravel for Go (`go.laravel.com`, version pinned
 ## Project layout
 
 - `main.go`, `bootstrap/app.go`: application options; routes are mounted under `/v1` (`APIPrefix`).
-- `routes/api.go`: contract routes.
+- `<module>/` (`identity`, `catalog`, `booking` …): one package per business domain, holding its routes, handlers, models, jobs and migrations. Read `docs/modules.md` before adding code to a module or adding a module.
+- `routes/api.go`: routes that belong to no module; contract routes go in their module.
 - `support/apiproblems/`: turns every error response into RFC 9457 problem details (`application/problem+json`) with a stable `code`. Domain errors choose their code by implementing `GetProblemCode()`.
-- `database/migrations/`: framework tables (cache, jobs). Business modules add their own migrations in their own PostgreSQL schema (ADR 0002).
-- `commands/`, `jobs/`, `listeners/`, `services/`: registries the framework reads; nothing is discovered automatically, so register every command, job and listener.
-- `tests/`: `tests.New(t)` builds the app with its own test database copy.
-
-Business-domain modules (`identity`, `catalog`, `booking` …) arrive with FMG-55.
+- `database/migrations/`: framework tables (cache, jobs). Business modules keep their own migrations in `<module>/migrations/`, in their own PostgreSQL schema (ADR 0002).
+- `commands/`, `jobs/`, `listeners/`, `services/`: app-wide registries the framework reads. Nothing is discovered automatically: a module registers its commands, jobs and listeners in its `module.go`.
+- `tests/`: `tests.New(t)` builds the app with its own test database copy. `tests/architecture/` checks module registration and boundaries.
 
 ## Commands
 
@@ -30,6 +29,7 @@ Business-domain modules (`identity`, `catalog`, `booking` …) arrive with FMG-5
 ## Conventions
 
 - Read the installed framework docs before using a framework API; never guess from Laravel PHP or other Go frameworks.
+- Never import another module's sub-packages or query its tables; call its exported Go API (`docs/modules.md`).
 - Keep handlers thin; put business rules in plain Go functions inside their module so framework upgrades touch the edges only (ADR 0001).
 - Every error response is problem+json; do not write JSON error bodies by hand.
 - Write HTTP feature tests through `tests.New(t)` and unit tests next to plain functions; do not test framework behaviour itself.

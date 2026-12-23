@@ -6,21 +6,54 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/web"
 
+	"app/admin"
+	"app/booking"
+	"app/catalog"
 	"app/commands"
+	"app/customer"
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	"app/geo"
+	"app/identity"
 	"app/jobs"
 	"app/listeners"
+	"app/messaging"
+	"app/notification"
+	"app/partner"
+	"app/payment"
+	"app/promotion"
 	"app/routes"
 	"app/services"
 	"app/support/apiproblems"
+	"app/system"
+	"app/wallet"
 )
+
+// businessModules lists every business-domain module; a module that is not
+// listed here does not run (docs/modules.md).
+var businessModules = []laravel.Package{
+	system.SystemModule{},
+	identity.IdentityModule{},
+	customer.CustomerModule{},
+	partner.PartnerModule{},
+	catalog.CatalogModule{},
+	booking.BookingModule{},
+	payment.PaymentModule{},
+	wallet.WalletModule{},
+	promotion.PromotionModule{},
+	messaging.MessagingModule{},
+	notification.NotificationModule{},
+	geo.GeoModule{},
+	admin.AdminModule{},
+}
 
 // Options builds the API-only application: JSON routes under /v1, no web
 // routes, sessions or views (ADR 0001).
 func Options() laravel.Options {
 	return laravel.Options{
+		Packages: businessModules,
+
 		Routes: laravel.Routes{
 			API:       routes.API,
 			APIPrefix: "/v1",

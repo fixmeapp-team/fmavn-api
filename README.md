@@ -4,7 +4,7 @@ The FixMeApp REST API. It implements the contract in [`fmavn-contracts`](https:/
 
 Built on **Laravel for Go** `go.laravel.com v0.2.0` (pinned in `go.mod`; beta, see [ADR 0001](docs/adr/0001-laravel-for-go.md)). API-only: every route is under `/v1`, every response is JSON, and every error is `application/problem+json`.
 
-> **Status:** foundation in progress (Linear epic FMG-52). Business-domain modules, the contract's `/v1/health`, Docker Compose and CI are added by FMG-55 to FMG-58.
+> **Status:** foundation in progress (Linear epic FMA-52). The contract's `/v1/health`, Docker Compose and CI are added by FMA-56 to FMA-58.
 
 ## Requirements
 
@@ -33,6 +33,10 @@ laravel dev                          # or: go run . serve --port 8080
 ```
 
 Then `curl -i http://localhost:8080/v1/anything` returns a `404` problem response. Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easier reading.
+
+## Modules
+
+The code is split into one package per business domain (`identity`, `catalog`, `booking` …). [docs/modules.md](docs/modules.md) says where code goes, how to add a module and what modules may import from each other.
 
 ## Tests
 
