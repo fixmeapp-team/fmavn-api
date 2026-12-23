@@ -4,7 +4,7 @@ The FixMeApp REST API. It implements the contract in [`fmavn-contracts`](https:/
 
 Built on **Laravel for Go** `go.laravel.com v0.2.0` (pinned in `go.mod`; beta, see [ADR 0001](docs/adr/0001-laravel-for-go.md)). API-only: every route is under `/v1`, every response is JSON, and every error is `application/problem+json`.
 
-> **Status:** foundation in progress (Linear epic FMA-52). The contract's `/v1/health`, Docker Compose and CI are added by FMA-56 to FMA-58.
+> **Status:** foundation in progress (Linear epic FMA-52). The contract's `/v1/health` and Docker Compose are added by FMA-56 and FMA-57.
 
 ## Requirements
 
@@ -45,6 +45,20 @@ go test ./...
 ```
 
 Tests never touch `fma_fixmeappvn`: each test package uses a numbered copy (`fma_fixmeappvn_test_1`, …) that the framework creates from `DATABASE_URL`.
+
+## Checks on every pull request
+
+The GitHub Actions workflow [`api-checks`](.github/workflows/api-checks.yml) runs on every pull request and on `main`. Run the same checks before you push:
+
+```sh
+gofmt -l .                      # prints nothing when every file is formatted
+go vet ./...
+go build ./...
+go test ./tests/architecture    # module registration and boundaries
+go test ./...
+```
+
+It also builds the Docker image once the repository has a `Dockerfile` (FMA-57). The Go version is set in the workflow; change it there and in `go.mod` together.
 
 ## Error responses
 
