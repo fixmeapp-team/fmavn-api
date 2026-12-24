@@ -16,7 +16,13 @@ func (IdentityModule) Register(appRegistrar *laravel.Registrar) error {
 		return err
 	}
 
+	loadedSettings, err := loadSignInSettings(appRegistrar.Env())
+	if err != nil {
+		return err
+	}
+
 	appRegistrar.Services(tokenIssuer)
+	appRegistrar.Services(loadedSettings)
 	appRegistrar.Middleware(func(middlewareStacks *laravel.Middleware) {
 		middlewareStacks.API.Append(AccessTokenCheck{})
 	})

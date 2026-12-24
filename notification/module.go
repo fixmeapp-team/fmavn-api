@@ -12,6 +12,7 @@ type NotificationModule struct{}
 
 func (NotificationModule) Register(appRegistrar *laravel.Registrar) error {
 	appRegistrar.API(registerRoutes)
+	appRegistrar.Jobs(sendTextMessage{})
 	appRegistrar.Migrations(migrations.All...)
 
 	return nil

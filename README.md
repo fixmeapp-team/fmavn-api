@@ -44,6 +44,7 @@ go run . key:generate     # writes APP_KEY into .env
 go run . access-token:key >> .env   # the key that signs access tokens
 make database             # once: database, schemas, framework tables
 make dev                  # run, rebuild on change
+make worker               # in a second terminal: run queued jobs, such as sending SMS
 ```
 
 `make database` uses `createdb` and `psql`, which follow `PGHOST`, `PGUSER` and `PGPASSWORD`. You can also run natively against the database in Docker: `docker compose up --detach --wait postgres`, use the second `DATABASE_URL` in `.env.example`, then `go run . migrate` in place of `make database`.
@@ -63,11 +64,12 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 | `connection refused` or no such socket, native | PostgreSQL is not running, or its socket is elsewhere (`/tmp` with Homebrew): change `host=` in `DATABASE_URL` |
 | `database "fma_fixmeappvn" already exists` from `make database` | It was created before; run `go run . migrate` |
 | A new module's schema is missing in Docker | The schema script only runs on an empty database: `make reset up` |
+| No SMS in the log | No worker is running (`make worker`), or `LOG_LEVEL` is without `sms=debug` |
 | `make up` fails | `make logs` shows the compile error or the failed migration |
 
 ### Release image
 
-`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. It needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
 
 ## Modules
 
@@ -112,6 +114,20 @@ docker compose run --rm --no-deps migrate go run . access-token:key >> .env
 ```
 
 For servers, print one with `APP_ENV=local go run . access-token:key`, use a different key in every environment, and keep it in the platform's secret store. [ADR 0003](docs/adr/0003-access-token-format.md) explains the format and how to replace a key.
+
+## Sign-in codes
+
+A person signs in with a phone number and a 6-digit code by SMS (`POST /v1/auth/otp`, then `/v1/auth/otp/verify`). On your machine no SMS is sent: the worker writes it to its log.
+
+```sh
+curl -X POST http://localhost:8080/v1/auth/otp --json '{"phone_number":"+84901234567","app":"customer"}'
+docker compose logs worker | grep FixMeApp     # native: the output of make worker
+curl -X POST http://localhost:8080/v1/auth/otp/verify --json '{"phone_number":"+84901234567","app":"customer","code":"123456"}'
+```
+
+The limits per phone number come from the contract. The limits per IP address and in total are in `.env.example`; reaching one logs the warning `sign-in limit reached`.
+
+`OTP_TEST_NUMBERS` gives app-store reviewers a number with a fixed code. Whoever knows the pair can sign in, so set it only while a review runs and never use a real person's number. Every use is logged as a warning.
 
 ## Error responses
 

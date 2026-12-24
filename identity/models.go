@@ -26,6 +26,11 @@ const (
 // roles, because the app decides which role an account gets.
 type clientApp string
 
+const (
+	CUSTOMER_APP clientApp = "customer"
+	PARTNER_APP  clientApp = "partner"
+)
+
 type storedAccount struct {
 	ID            uuid.UUID
 	PhoneNumber   *string

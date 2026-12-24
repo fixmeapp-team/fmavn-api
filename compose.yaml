@@ -17,6 +17,10 @@ x-api-service: &api-service
     DATABASE_URL: postgres://fma_app:secret@postgres:5432/fma_fixmeappvn
     SERVER_HOST: 0.0.0.0
     SERVER_PORT: 8080
+    # Development only, like the database password. APP_KEY in .env wins.
+    APP_KEY: ${APP_KEY:-base64:Zml4bWVhcHAtbG9jYWwtZGV2ZWxvcG1lbnQta2V5LTA=}
+    # sms=debug shows the text of each SMS, with its sign-in code.
+    LOG_LEVEL: ${LOG_LEVEL:-info,sms=debug}
 
 services:
   api:
@@ -35,6 +39,15 @@ services:
       retries: 3
       start_period: 60s
       start_interval: 1s
+
+  # Runs queued jobs, such as sending SMS. It does not rebuild on its own: after
+  # changing a job, run `docker compose restart worker`.
+  worker:
+    <<: *api-service
+    command: ["go", "run", ".", "queue:work"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   # Runs once on every start, then exits.
   migrate:
