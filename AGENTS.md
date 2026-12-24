@@ -15,13 +15,15 @@ The FixMeApp REST API, built on Laravel for Go (`go.laravel.com`, version pinned
 - `routes/api.go`: routes that belong to no module; contract routes go in their module.
 - `support/apiproblems/`: turns every error response into RFC 9457 problem details (`application/problem+json`) with a stable `code`. Domain errors choose their code by implementing `GetProblemCode()`.
 - `database/migrations/`: framework tables (cache, jobs). Business modules keep their own migrations in `<module>/migrations/`, in their own PostgreSQL schema (ADR 0002).
+- `Dockerfile`, `compose.yaml`, `Makefile`, `docker/`: Docker and native setup (README). The `dev` stage is for Compose, the `release` stage is what gets deployed.
 - `commands/`, `jobs/`, `listeners/`, `services/`: app-wide registries the framework reads. Nothing is discovered automatically: a module registers its commands, jobs and listeners in its `module.go`.
 - `tests/`: `tests.New(t)` builds the app with its own test database copy. `tests/architecture/` checks module registration and boundaries. `tests/contract/` checks a response body against a schema of the pinned contract: call `contract.AssertMatchesSchema` in the feature test of every endpoint.
 
 ## Commands
 
-- Run the API: `laravel dev` (rebuilds on change) or `go run . serve --port 8080`
-- Run migrations: `laravel migrate` or `go run . migrate`
+- Run the API and PostgreSQL in Docker: `make up` (rebuilds on change); `make help` lists the rest
+- Run the API natively: `make database` once, then `make dev` (rebuilds on change)
+- Run migrations: `make migrate` (Docker) or `go run . migrate` (native)
 - Tests: `go test ./...` (needs PostgreSQL; see README)
 - Vet: `go vet ./...` — Format: `gofmt -w .`
 - Check the framework docs for the installed version: `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`

@@ -1,0 +1,72 @@
+# Development environment: `make up`. The source is mounted, so saved changes
+# are rebuilt and restarted. The release image is the Dockerfile's last stage.
+name: fmavn-api
+
+x-api-service: &api-service
+  build:
+    context: .
+    target: dev
+  image: fmavn-api:dev
+  volumes:
+    - .:/src:ro
+    # Build output and uploads stay out of the mounted source.
+    - api-storage:/src/storage
+  environment: &api-environment
+    APP_ENV: local
+    APP_DEBUG: "true"
+    DATABASE_URL: postgres://fma_app:secret@postgres:5432/fma_fixmeappvn
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: 8080
+
+services:
+  api:
+    <<: *api-service
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+
+  # Runs once on every start, then exits.
+  migrate:
+    <<: *api-service
+    command: ["go", "run", ".", "migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18
+    environment:
+      # Development only; the port below is open to this machine alone.
+      POSTGRES_USER: fma_app
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: fma_fixmeappvn
+    ports:
+      # 5433, so it can run next to a PostgreSQL installed on the machine.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs the init script has none, so
+      # this passes only once the database and its schemas exist.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fma_app", "-d", "fma_fixmeappvn"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  api-storage:
+  postgres-data:

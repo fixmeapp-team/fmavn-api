@@ -104,8 +104,9 @@ The contract comes first: a new module starts in `fmavn-contracts`. Then, using 
    ```
 
 3. Import `app/sample` in `bootstrap/app.go` and add `sample.SampleModule{}` to `businessModules`.
-4. Add the module to the table above.
-5. Run `go test ./tests/architecture` (every module folder is registered) and `laravel route:list` (your routes appear under `/v1`).
+4. Add the module's schema to `docker/postgres/create_module_schemas.sql`.
+5. Add the module to the table above.
+6. Run `go test ./tests/architecture` (every module folder is registered and has a schema) and `laravel route:list` (your routes appear under `/v1`).
 
 ## Add a table
 
@@ -113,10 +114,10 @@ Each module's tables live in the PostgreSQL schema with the module's name ([ADR 
 
 1. Write the migration in `<module>/migrations/`. `laravel make:migration` writes to `database/migrations/`, so move its file and its entry in `All` to the module.
 2. Start the name with the UTC creation time (`2026_12_23_090000_create_bookings_table`). All modules' migrations run together in name order.
-3. The module's first migration creates the schema: `create schema if not exists booking`.
+3. The module's first migration creates the schema: `create schema if not exists booking`. The setup script already did on your machine, but test databases and servers only run migrations.
 4. Name tables with their schema: `schema.Create(ctx, "booking.bookings", ...)`.
 
-> **`migrate:fresh` does not work with module tables.** It only drops tables in the `public` schema, so it then fails with `relation ... already exists`. To rebuild your local database, run `dropdb fma_fixmeappvn && createdb fma_fixmeappvn && laravel migrate`.
+> **`migrate:fresh` does not work with module tables.** It only drops tables in the `public` schema, so it then fails with `relation ... already exists`. To rebuild your local database, run `dropdb fma_fixmeappvn && make database` (native) or `make reset up` (Docker).
 
 ## Names
 

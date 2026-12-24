@@ -67,7 +67,51 @@ jobs:
       - name: Test
         run: go test ./...
 
-      # Starts working on its own when the Dockerfile arrives (FMA-57).
-      - name: Build the Docker image
-        if: hashFiles('Dockerfile') != ''
+      - name: Build the release image
         run: docker build --tag fmavn-api:ci .
+
+      - name: Check the release image
+        run: |
+          image_user=$(docker image inspect --format '{{.Config.User}}' fmavn-api:ci)
+          case "$image_user" in
+            ''|0|0:*|root|root:*) echo "::error::The image runs as root"; exit 1 ;;
+          esac
+          docker run --detach --name release-api fmavn-api:ci
+          for attempt_number in $(seq 30); do
+            health_status=$(docker inspect --format '{{.State.Health.Status}}' release-api)
+            [ "$health_status" = healthy ] && exit 0
+            sleep 1
+          done
+          echo "::error::The release image did not become healthy"
+          docker logs release-api
+          exit 1
+
+  docker-checks:
+    name: docker-checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the development image
+        run: docker compose build
+
+      - name: Start and check health
+        run: |
+          timeout 60 make up
+          curl --fail --silent --show-error http://localhost:8080/v1/health
+
+      - name: Start again from empty volumes
+        run: |
+          make reset
+          timeout 60 make up
+          curl --fail --silent --show-error http://localhost:8080/v1/health
+          docker compose exec -T postgres psql -U fma_app -d fma_fixmeappvn -Atc \
+            "select 1 from pg_namespace where nspname = 'booking'" | grep --quiet 1
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs
