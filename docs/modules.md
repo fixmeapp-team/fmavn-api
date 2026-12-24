@@ -36,7 +36,7 @@ Only `module.go` is required. Add the other files when the module needs them.
 | `<module>/models*.go` | Database models |
 | `<module>/jobs*.go`, `listeners*.go`, `commands*.go` | Queued jobs, event listeners, console commands |
 | `<module>/migrations/` | Migrations, listed in `migrations.All` |
-| `<module>/<module>_test.go` | Tests of the module's rules |
+| `<module>/*_test.go` | Tests of the module, in package `<module>_test`. `export_test.go` gives them the unexported names they need |
 
 `Register` is the framework's package entry point (`laravel.Package`). Nothing is discovered automatically, so add each new part there:
 
@@ -53,6 +53,8 @@ func (BookingModule) Register(appRegistrar *laravel.Registrar) error {
 ```
 
 A forgotten job fails with a clear error when it is dispatched. A forgotten **listener fails silently**: cover each listener with a test that dispatches its event.
+
+Every route needs an access token. A handler reads the caller with `identity.GetCurrentAccount(webRequest)`. A route is open to everyone only when the contract says `security: []` and `identity/public_endpoints.go` lists it; a test compares the two and calls every other route without a token.
 
 ## Boundaries
 
@@ -117,7 +119,7 @@ Each module's tables live in the PostgreSQL schema with the module's name ([ADR 
 3. The module's first migration creates the schema: `create schema if not exists booking`. The setup script already did on your machine, but test databases and servers only run migrations.
 4. Name tables with their schema: `schema.Create(ctx, "booking.bookings", ...)`.
 
-> **`migrate:fresh` does not work with module tables.** It only drops tables in the `public` schema, so it then fails with `relation ... already exists`. To rebuild your local database, run `dropdb fma_fixmeappvn && make database` (native) or `make reset up` (Docker).
+> **`migrate:fresh` does not work with module tables.** It only drops tables in the `public` schema, so it then fails with `relation ... already exists`. (Test databases clean up on their own: `tests/test_database.go`.) To rebuild your local database, run `dropdb fma_fixmeappvn && make database` (native) or `make reset up` (Docker).
 
 ## Names
 

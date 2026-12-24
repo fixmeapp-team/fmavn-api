@@ -18,3 +18,4 @@ An ADR records one decision: the situation, the options, what was decided and wh
 |---|---|---|
 | [0001](0001-laravel-for-go.md) | Build the API on Laravel for Go | Accepted |
 | [0002](0002-database-layout.md) | One PostgreSQL database `fma_fixmeappvn`, one schema per module | Accepted |
+| [0003](0003-access-token-format.md) | Access tokens are ES256 JWTs, checked against the session on every request | Accepted |
