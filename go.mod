@@ -2,7 +2,11 @@ module app
 
 go 1.27
 
-require go.laravel.com v0.2.0
+require (
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+	go.laravel.com v0.2.0
+	go.yaml.in/yaml/v3 v3.0.6
+)
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect

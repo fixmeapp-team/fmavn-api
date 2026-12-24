@@ -8,6 +8,7 @@ type SystemModule struct{}
 
 func (SystemModule) Register(appRegistrar *laravel.Registrar) error {
 	appRegistrar.API(registerRoutes)
+	appRegistrar.Middleware(allowHealthOnAnyHost)
 
 	return nil
 }

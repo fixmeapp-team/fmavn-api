@@ -4,7 +4,7 @@ The FixMeApp REST API. It implements the contract in [`fmavn-contracts`](https:/
 
 Built on **Laravel for Go** `go.laravel.com v0.2.0` (pinned in `go.mod`; beta, see [ADR 0001](docs/adr/0001-laravel-for-go.md)). API-only: every route is under `/v1`, every response is JSON, and every error is `application/problem+json`.
 
-> **Status:** foundation in progress (Linear epic FMA-52). The contract's `/v1/health` and Docker Compose are added by FMA-56 and FMA-57.
+> **Status:** foundation in progress (Linear epic FMA-52). Docker Compose is added by FMA-57.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ laravel migrate                      # framework tables (cache, jobs)
 laravel dev                          # or: go run . serve --port 8080
 ```
 
-Then `curl -i http://localhost:8080/v1/anything` returns a `404` problem response. Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easier reading.
+Then `curl -i http://localhost:8080/v1/health` returns `200` with `{"status":"ok"}`, and any unknown path returns a `404` problem response. Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easier reading.
 
 ## Modules
 
@@ -45,6 +45,8 @@ go test ./...
 ```
 
 Tests never touch `fma_fixmeappvn`: each test package uses a numbered copy (`fma_fixmeappvn_test_1`, …) that the framework creates from `DATABASE_URL`.
+
+Contract tests check responses against a pinned copy of the contract; [tests/contract/testdata/README.md](tests/contract/testdata/README.md) says which commit and how to update it.
 
 ## Checks on every pull request
 
