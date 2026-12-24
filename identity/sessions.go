@@ -11,6 +11,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
 
@@ -47,6 +48,19 @@ func startSession(ctx context.Context, accountId uuid.UUID, sessionApp clientApp
 	}
 
 	return makeSessionTokens(ctx, newSession, refreshToken, currentTime)
+}
+
+func isSessionActive(checkedSession storedSession, currentTime time.Time) bool {
+	return checkedSession.RevokedAt == nil && currentTime.Before(checkedSession.ExpiresAt)
+}
+
+// revokeSession signs one device out. Its tokens stop working at once.
+func revokeSession(ctx context.Context, sessionId uuid.UUID) error {
+	currentTime := date.Now(ctx)
+	_, err := db.Exec(ctx, "update identity.sessions set revoked_at = ?, updated_at = ? where id = ? and revoked_at is null",
+		currentTime, currentTime, sessionId)
+
+	return err
 }
 
 func makeSessionTokens(ctx context.Context, activeSession storedSession, refreshToken string, currentTime time.Time) (SessionTokens, error) {
