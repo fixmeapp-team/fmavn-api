@@ -16,9 +16,9 @@ var supportedLanguages = []string{DEFAULT_LANGUAGE, "en"}
 
 var languageMatcher = buildLanguageMatcher()
 
-// IsSupportedLanguage reports whether the API can answer in this language.
-func IsSupportedLanguage(languageCode string) bool {
-	return slices.Contains(supportedLanguages, languageCode)
+// ListSupportedLanguages returns the languages that a person can choose.
+func ListSupportedLanguages() []string {
+	return slices.Clone(supportedLanguages)
 }
 
 // ChooseLanguage returns the supported language that fits the request's

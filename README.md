@@ -131,6 +131,10 @@ The limits per phone number come from the contract. The limits per IP address an
 
 `OTP_TEST_NUMBERS` gives app-store reviewers a number with a fixed code. Whoever knows the pair can sign in, so set it only while a review runs and never use a real person's number. Every use is logged as a warning.
 
+## Deleted accounts
+
+`DELETE /v1/me` signs the person out everywhere at once and dispatches `identity.AccountDeleted`. A daily task empties the account's personal data after 7 days; its row and id stay. The contract promises 30 days at most: the warning `personal data of deleted accounts is kept longer than 30 days` means that the task keeps failing or the scheduler is not running.
+
 ## Error responses
 
 Every 4xx and 5xx response uses the contract's `ProblemDetails` shape:

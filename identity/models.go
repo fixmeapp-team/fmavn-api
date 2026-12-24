@@ -43,6 +43,8 @@ type storedAccount struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     *time.Time
+
+	PersonalDataRemovedAt *time.Time
 }
 
 func (storedAccount) TableName() string {

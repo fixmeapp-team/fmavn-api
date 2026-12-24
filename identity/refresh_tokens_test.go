@@ -179,7 +179,7 @@ func TestOldCodesAreRemoved(t *testing.T) {
 
 func TestCleanUpsAreScheduled(t *testing.T) {
 	scheduleList := tests.New(t).Command("schedule:list").AssertSuccessful().Stdout
-	for _, taskName := range []string{"identity.remove-ended-sessions", "identity.remove-old-otp-codes"} {
+	for _, taskName := range []string{"identity.remove-ended-sessions", "identity.remove-old-otp-codes", "identity.remove-personal-data"} {
 		if !strings.Contains(scheduleList, taskName) {
 			t.Errorf("%s is not in:\n%s", taskName, scheduleList)
 		}

@@ -42,4 +42,5 @@ type StoredOtpCode = storedOtpCode
 var (
 	RemoveEndedSessions = removeEndedSessions
 	RemoveOldOtpCodes   = removeOldOtpCodes
+	RemovePersonalData  = removePersonalData
 )
