@@ -4,35 +4,68 @@ The FixMeApp REST API. It implements the contract in [`fmavn-contracts`](https:/
 
 Built on **Laravel for Go** `go.laravel.com v0.2.0` (pinned in `go.mod`; beta, see [ADR 0001](docs/adr/0001-laravel-for-go.md)). API-only: every route is under `/v1`, every response is JSON, and every error is `application/problem+json`.
 
-> **Status:** foundation in progress (Linear epic FMA-52). Docker Compose is added by FMA-57.
+> **Status:** foundation in progress (Linear epic FMA-52).
 
-## Requirements
+## Run it
 
-- Go 1.27 or later
-- PostgreSQL 16 or later, with a role that may create databases (tests create their own copies)
-- Optional: the Laravel CLI for `laravel dev` (rebuild on change) and shorter commands
+Both ways serve the same API on <http://localhost:8080> and rebuild it when you save a file. Pick one; switching needs no code change. `make help` lists every command.
 
-Install the Laravel CLI without touching your shell files:
+| | Docker | Native |
+|---|---|---|
+| Needs | Docker with Compose 2.24 or later | Go 1.27 or later, PostgreSQL 16 or later |
+| Good for | a clean setup that is the same for everyone | the fastest feedback, a debugger |
+| Database | PostgreSQL 18 in a container, port 5433 on your machine | your own PostgreSQL |
 
-```sh
-curl -fsSL https://laravel.com/install.sh -o /tmp/laravel-install.sh   # read it first
-LARAVEL_CLI_NO_MODIFY_PATH=1 LARAVEL_CLI_INSTALL_DIR="$HOME/.local" sh /tmp/laravel-install.sh
-mv ~/.local/laravel ~/.local/bin/laravel   # if ~/.local/bin is on your PATH
-```
-
-Without the CLI, use `go run .` wherever the commands below say `laravel`.
-
-## Run it on your machine
+### With Docker
 
 ```sh
-createdb fma_fixmeappvn              # one database, one schema per module (ADR 0002)
-cp .env.example .env                 # adjust DATABASE_URL if you don't use the local socket
-laravel key:generate                 # writes APP_KEY into .env
-laravel migrate                      # framework tables (cache, jobs)
-laravel dev                          # or: go run . serve --port 8080
+make up                                     # build, start, wait until healthy
+curl -i http://localhost:8080/v1/health     # 200 {"status":"ok"}
 ```
 
-Then `curl -i http://localhost:8080/v1/health` returns `200` with `{"status":"ok"}`, and any unknown path returns a `404` problem response. Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easier reading.
+The first `make up` downloads images and compiles, which takes a few minutes. After that it takes seconds. It creates the database, one schema per module ([ADR 0002](docs/adr/0002-database-layout.md)) and the framework tables.
+
+| Command | Does |
+|---|---|
+| `make logs` | follow the logs of the API and the database |
+| `make migrate` | run new migrations (`make up` does this too) |
+| `make down` | stop, keep the data |
+| `make reset` | stop and **delete the data** |
+
+`docker compose version` must work. Docker Desktop includes Compose; on Linux, install the `docker-compose-plugin` package from [Docker's own repository](https://docs.docker.com/compose/install/linux/).
+
+### Native
+
+Your PostgreSQL role must be allowed to create databases (tests create their own copies).
+
+```sh
+cp .env.example .env      # adjust DATABASE_URL if you don't use the local socket
+go run . key:generate     # writes APP_KEY into .env
+make database             # once: database, schemas, framework tables
+make dev                  # run, rebuild on change
+```
+
+`make database` uses `createdb` and `psql`, which follow `PGHOST`, `PGUSER` and `PGPASSWORD`. You can also run natively against the database in Docker: `docker compose up --detach --wait postgres`, use the second `DATABASE_URL` in `.env.example`, then `go run . migrate` in place of `make database`.
+
+The Laravel CLI is optional. With it, `laravel dev` also runs a queue worker.
+
+Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easier reading.
+
+### Common problems
+
+| Problem | Fix |
+|---|---|
+| `port is already allocated` or `address already in use` on 8080 | Set another `SERVER_PORT` in `.env`; both ways use it |
+| The same on 5433 | Set another `POSTGRES_PORT` in `.env` |
+| `docker: 'compose' is not a docker command` | Install the Compose plugin, see above |
+| `connection refused` or no such socket, native | PostgreSQL is not running, or its socket is elsewhere (`/tmp` with Homebrew): change `host=` in `DATABASE_URL` |
+| `database "fma_fixmeappvn" already exists` from `make database` | It was created before; run `go run . migrate` |
+| A new module's schema is missing in Docker | The schema script only runs on an empty database: `make reset up` |
+| `make up` fails | `make logs` shows the compile error or the failed migration |
+
+### Release image
+
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. It needs `APP_KEY`, `APP_URL` and `DATABASE_URL`. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
 
 ## Modules
 
@@ -60,7 +93,9 @@ go test ./tests/architecture    # module registration and boundaries
 go test ./...
 ```
 
-It also builds the Docker image once the repository has a `Dockerfile` (FMA-57). The Go version is set in the workflow; change it there and in `go.mod` together.
+It also builds the release image, and a second job, `docker-checks`, starts the Compose setup, checks the health endpoint and starts it again from empty volumes.
+
+The Go version is set in the workflow, in `Dockerfile` and in `go.mod`; change them together.
 
 ## Error responses
 

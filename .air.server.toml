@@ -1,0 +1,21 @@
+# Rebuild-and-restart settings for `make dev` and Docker Compose.
+# `.air.toml` belongs to the framework's own `laravel dev`.
+tmp_dir = "storage/framework/air-server"
+
+[build]
+cmd = "go build -o storage/framework/air-server/api ."
+entrypoint = ["storage/framework/air-server/api", "serve"]
+include_ext = ["go"]
+include_file = ["go.mod", "go.sum", ".env"]
+exclude_dir = ["storage", "docs", ".agents", ".claude"]
+exclude_regex = ["_test\\.go$"]
+delay = 300
+poll_interval = 500
+send_interrupt = true
+kill_delay = "20s"
+
+[log]
+main_only = true
+
+[misc]
+startup_banner = ""
