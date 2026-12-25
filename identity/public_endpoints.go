@@ -17,6 +17,9 @@ var publicEndpoints = []string{
 	"POST /v1/auth/token/refresh",
 	"GET /v1/provinces",
 	"GET /v1/provinces/{province_code}/wards",
+	"GET /v1/services",
+	"GET /v1/services/{service_id}",
+	"POST /v1/services/{service_id}/price",
 }
 
 // UNKNOWN_PATH is the framework's route for API paths that do not exist. They

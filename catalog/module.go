@@ -13,6 +13,7 @@ type CatalogModule struct{}
 
 func (CatalogModule) Register(appRegistrar *laravel.Registrar) error {
 	appRegistrar.API(registerRoutes)
+	appRegistrar.Commands(loadExampleCatalog{appEnvironment: appRegistrar.Config().App.Env})
 	appRegistrar.Migrations(migrations.All...)
 
 	return nil
