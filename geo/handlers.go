@@ -49,7 +49,7 @@ func listProvinceWards(webRequest *web.Request) *web.Response {
 }
 
 func renderUnits[Row any, Item any](webRequest *web.Request, unitQuery *db.Query, convertRow func(Row) Item) *web.Response {
-	requestedPage, err := listpages.ReadPage(webRequest)
+	requestedPage, err := listpages.ReadPage(webRequest, "q")
 	if err != nil {
 		return web.Fail(err)
 	}

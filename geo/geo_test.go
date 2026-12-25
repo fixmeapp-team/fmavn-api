@@ -123,6 +123,7 @@ func TestWrongListValuesAreRefused(t *testing.T) {
 	wrongCases := map[string]string{
 		"?limit=0": "bad_request", "?limit=101": "bad_request", "?limit=ten": "bad_request", "?limit=": "bad_request",
 		"?q=": "bad_request", "?q=%00": "bad_request", "?q=%ff": "bad_request", "?q=" + strings.Repeat("a", 201): "bad_request",
+		"?sort=name": "bad_request", "?filter[name]=a": "bad_request", "?include=wards": "bad_request",
 		"?cursor=broken": "invalid_cursor", "?cursor=": "invalid_cursor",
 		"?cursor=" + provinceCursor + "x":     "invalid_cursor",
 		"?q=ha&cursor=" + provinceCursor:      "invalid_cursor",
@@ -137,6 +138,8 @@ func TestWrongListValuesAreRefused(t *testing.T) {
 	}
 	client.GetJSON(PROVINCES_PATH+"?limit=0").AssertJSONPath("errors.0.field", "limit")
 	client.GetJSON(HANOI_WARDS_PATH + "?cursor=" + provinceCursor).AssertStatus(http.StatusBadRequest)
+	client.GetJSON(PROVINCES_PATH+"?filter[name]=a").AssertJSONPath("errors.0.field", "filter[name]")
+	client.GetJSON(PROVINCES_PATH + "?utm_source=mail").AssertOK()
 	// The page size may change between pages.
 	client.GetJSON(PROVINCES_PATH + "?limit=7&cursor=" + provinceCursor).AssertOK()
 }

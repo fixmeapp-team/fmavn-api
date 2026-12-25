@@ -5,8 +5,10 @@ package listpages
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -31,10 +33,19 @@ type ListPage[T any] struct {
 	HasMore    bool    `json:"has_more"`
 }
 
-// ReadPage reads `limit` and `cursor`. Pass the result to CursorPaginate.
-func ReadPage(webRequest *web.Request) (pagination.Page, error) {
+// ReadPage reads `limit` and `cursor`. Pass the result to CursorPaginate. Name
+// the other list parameters that the endpoint supports, such as "q" or
+// "filter[status]": the rest is refused, because a caller who misspells a
+// filter would otherwise get everything.
+func ReadPage(webRequest *web.Request, supportedParameters ...string) (pagination.Page, error) {
 	queryValues := webRequest.URL.Query()
 	requestedPage := pagination.Page{Size: DEFAULT_PAGE_SIZE}
+
+	for _, parameterName := range slices.Sorted(maps.Keys(queryValues)) {
+		if isListParameter(parameterName) && !slices.Contains(supportedParameters, parameterName) {
+			return requestedPage, NewParameterError(parameterName, "This list does not support "+parameterName)
+		}
+	}
 
 	if queryValues.Has("limit") {
 		pageSize, err := strconv.Atoi(queryValues.Get("limit"))
@@ -54,6 +65,10 @@ func ReadPage(webRequest *web.Request) (pagination.Page, error) {
 	}
 
 	return requestedPage, nil
+}
+
+func isListParameter(parameterName string) bool {
+	return strings.HasPrefix(parameterName, "filter[") || slices.Contains([]string{"sort", "q", "include", "include_total"}, parameterName)
 }
 
 // ReadSearchText reads `q`; it is empty when the caller does not search.
