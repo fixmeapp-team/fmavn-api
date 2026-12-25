@@ -21,6 +21,10 @@ var (
 		"vi": "Mã này thuộc về một yêu cầu khác. Hãy thử lại", "en": "This key belongs to another request. Make a new one"}}
 )
 
+// errInvalidState is `409 invalid_state`: the status does not allow the change.
+var errInvalidState = &bookingConflict{problemCode: "invalid_state", messageText: system.TranslatedText{
+	"vi": "Đơn này không thể hủy nữa", "en": "This booking can no longer be canceled"}}
+
 // bookingConflict is a reason why a booking is not possible now.
 type bookingConflict struct {
 	problemCode string

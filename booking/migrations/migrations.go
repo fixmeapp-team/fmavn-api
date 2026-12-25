@@ -8,4 +8,5 @@ var All = []db.Migration{
 	{Name: "2026_12_25_220000_create_bookings_table", Run: createBookingsTable},
 	{Name: "2026_12_25_220100_create_booking_parts_tables", Run: createBookingPartsTables},
 	{Name: "2026_12_25_220200_create_booking_helper_tables", Run: createBookingHelperTables},
+	{Name: "2026_12_25_230000_add_cancellation_to_bookings", Run: addCancellationToBookings},
 }
