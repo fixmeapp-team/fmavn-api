@@ -8,10 +8,9 @@ import (
 	"uuid"
 
 	"go.laravel.com/date"
-)
 
-// vietnamZone never changes its offset, so it needs no time zone database.
-var vietnamZone = time.FixedZone("Asia/Ho_Chi_Minh", 7*60*60)
+	"app/support/vietnamtime"
+)
 
 // PriceChoice is what a customer wants to book.
 type PriceChoice struct {
@@ -75,13 +74,13 @@ func CalculatePrice(ctx context.Context, serviceId string, priceChoice PriceChoi
 	if optionIndex >= 0 {
 		chosenOption = &visibleOptions[optionIndex]
 	}
-	localStart := priceChoice.ScheduledAt.In(vietnamZone)
+	localStart := priceChoice.ScheduledAt.In(vietnamtime.Zone)
 	workMinutes := countWorkMinutes(chosenOption, priceChoice.AddOns, visibleAddOns)
 	isWithin, err := isWithinHours(chosenService, localStart, workMinutes)
 	if err != nil {
 		return ServicePrice{}, err
 	}
-	if refusalCode := checkStart(chosenService, localStart, date.Now(ctx).In(vietnamZone)); refusalCode != "" {
+	if refusalCode := checkStart(chosenService, localStart, date.Now(ctx).In(vietnamtime.Zone)); refusalCode != "" {
 		priceRefusal.addProblem("scheduled_at", refusalCode)
 	} else if !isWithin {
 		priceRefusal.addProblem("scheduled_at", OUTSIDE_HOURS, chosenService.EarliestStartTime, chosenService.LatestEndTime)
@@ -128,7 +127,7 @@ func checkStart(chosenService storedService, localStart time.Time, localNow time
 	}
 	if chosenService.MaximumDaysAhead != nil {
 		lastYear, lastMonth, lastDay := localNow.AddDate(0, 0, *chosenService.MaximumDaysAhead).Date()
-		if !localStart.Before(time.Date(lastYear, lastMonth, lastDay+1, 0, 0, 0, 0, vietnamZone)) {
+		if !localStart.Before(time.Date(lastYear, lastMonth, lastDay+1, 0, 0, 0, 0, vietnamtime.Zone)) {
 			return TOO_LATE
 		}
 	}

@@ -154,7 +154,7 @@ Lists that anyone can read allow 600 requests per minute from one IP address, al
 
 `GET /v1/services` and `GET /v1/services/{service_id}` serve what staff made visible. Services, options and add-ons are hidden (`is_visible`), never deleted, because bookings refer to them.
 
-`POST /v1/services/{service_id}/price` calculates the full price. `catalog.CalculatePrice` is the only place that does, and booking will call it too. Work must start and end within the hours of its service (`earliest_start_time`, `latest_end_time`), 07:00 to 22:00 unless the row says otherwise. A surcharge is a row of `catalog.surcharges`; every one that fits the start time is added.
+`POST /v1/services/{service_id}/price` calculates the full price. `catalog.CalculatePrice` is the only place that does, and booking calls it too. Work must start and end within the hours of its service (`earliest_start_time`, `latest_end_time`), 07:00 to 22:00 unless the row says otherwise. A surcharge is a row of `catalog.surcharges`; every one that fits the start time is added.
 
 A new database has no services. For development, load a few invented ones; the command refuses to run on staging and production:
 
@@ -169,6 +169,17 @@ docker compose run --rm migrate go run . catalog:load-examples   # Docker
 
 The map point is checked roughly (`geo.IsPointInVietnam`): swapped and faraway points are refused, places just across the border are not.
 
+## Bookings
+
+`POST /v1/bookings` saves a booking with its own copy of names, address and price, so later changes elsewhere do not change it. Everything happens in one transaction (`booking/create_booking.go`):
+
+- **Price:** always from `catalog.CalculatePrice`. The `expected_total` of the app is only compared; a difference is `409 price_changed` with the new price.
+- **Booking once:** the `Idempotency-Key` is kept for 24 hours per customer. The same request again returns the first booking.
+- **Number:** `FMA-2612-0042` is year, month and a counter that starts again each Vietnamese month (`booking.number_counters`).
+- **Limits:** at most 10 open bookings per customer, and only cash for now.
+
+`booking.BookingCreated` is dispatched after saving. No partner can take a booking yet, so do not open this to real customers.
+
 ## Error responses
 
 Every 4xx and 5xx response uses the contract's `ProblemDetails` shape:
@@ -177,7 +188,7 @@ Every 4xx and 5xx response uses the contract's `ProblemDetails` shape:
 {"type":"/problems/not_found","title":"Not Found","status":404,"code":"not_found","detail":"Not Found"}
 ```
 
-The `code` comes from the HTTP status (`not_found`, `validation_failed`, `rate_limited` …) unless a domain error sets its own with `apiproblems.NewCodedProblem`. Validation failures list each field in `errors` (see `support/apiproblems`).
+The `code` comes from the HTTP status (`not_found`, `validation_failed`, `rate_limited` …) unless a domain error sets its own with `apiproblems.NewCodedProblem`. An error with a `GetProblemMembers` method adds fields of its own. Validation failures list each field in `errors` (see `support/apiproblems`).
 
 ## Decisions
 

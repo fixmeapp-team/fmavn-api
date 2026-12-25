@@ -15,12 +15,9 @@ import (
 
 	"app/support/apiproblems"
 	"app/support/textrules"
+	"app/support/vietnamtime"
 	"app/system"
 )
-
-// vietnamZone decides which day it is for a birth date. Vietnam has no summer
-// time, so no time zone database is needed.
-var vietnamZone = time.FixedZone("Asia/Ho_Chi_Minh", 7*60*60)
 
 var errEmptyChange = apiproblems.NewCodedProblem(http.StatusUnprocessableEntity, "validation_failed", "Send at least one field to change")
 
@@ -61,7 +58,7 @@ func (updateBody *accountUpdateBody) Rules() validation.Rules {
 
 func refuseFutureBirth(ctx context.Context, checkedField validation.Field) error {
 	birthDate, isDate := checkedField.Value.(date.Date)
-	if isDate && !birthDate.Before(date.TodayIn(ctx, vietnamZone)) {
+	if isDate && !birthDate.Before(date.TodayIn(ctx, vietnamtime.Zone)) {
 		return checkedField.Fail("The :attribute must be in the past.")
 	}
 

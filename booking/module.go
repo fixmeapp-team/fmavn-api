@@ -12,6 +12,7 @@ type BookingModule struct{}
 
 func (BookingModule) Register(appRegistrar *laravel.Registrar) error {
 	appRegistrar.API(registerRoutes)
+	appRegistrar.Schedule(scheduleCommands)
 	appRegistrar.Migrations(migrations.All...)
 
 	return nil
