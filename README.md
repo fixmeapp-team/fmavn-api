@@ -148,6 +148,17 @@ The limits per phone number come from the contract. The limits per IP address an
 
 Lists that anyone can read allow 600 requests per minute from one IP address, all lists together (`support/requestlimits`).
 
+## Service catalog
+
+`GET /v1/services` and `GET /v1/services/{service_id}` serve what staff made visible. Services, options and add-ons are hidden (`is_visible`), never deleted, because bookings refer to them.
+
+A new database has no services. For development, load a few invented ones; the command refuses to run on staging and production:
+
+```sh
+go run . catalog:load-examples                                   # native
+docker compose run --rm migrate go run . catalog:load-examples   # Docker
+```
+
 ## Error responses
 
 Every 4xx and 5xx response uses the contract's `ProblemDetails` shape:

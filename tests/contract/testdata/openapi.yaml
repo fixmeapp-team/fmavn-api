@@ -38,6 +38,8 @@ tags:
       Back-office staff sign-in is not part of this contract yet. It is a follow-up; these endpoints never give a staff role.
   - name: geo
     description: Provinces and wards of Vietnam, as they are since the reform of July 2025. There are no districts (ADR 0006).
+  - name: catalog
+    description: Services on offer, their options and add-ons, and the price calculation. Staff endpoints to change them come later.
 paths:
   /v1/health:
     get:
@@ -504,6 +506,295 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/services:
+    get:
+      operationId: listServices
+      tags:
+        - catalog
+      summary: List services
+      description: |
+        The services that can be booked, in the order staff chose. Filter by the province of the
+        address to show only what is offered there. No authentication, so a visitor can look around
+        before signing in.
+      security: []
+      parameters:
+        - name: filter[province_code]
+          in: query
+          description: Only services offered in this province; several codes separated by commas mean any of them. An unknown code is `400 bad_request`.
+          schema:
+            type: string
+            pattern: ^[0-9]{2}(,[0-9]{2})*$
+          example: '79'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of services.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceList'
+              example:
+                items:
+                  - id: cleaning
+                    name:
+                      vi: Dọn dẹp nhà
+                      en: House cleaning
+                    icon_url: https://files.example.com/services/cleaning-icon.png
+                    image_url: null
+                    province_codes:
+                      - '01'
+                      - '79'
+                    week_days:
+                      - monday
+                      - tuesday
+                      - wednesday
+                      - thursday
+                      - friday
+                      - saturday
+                      - sunday
+                    minimum_notice_minutes: 120
+                    maximum_days_ahead: 7
+                next_cursor: null
+                has_more: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/services/{service_id}:
+    get:
+      operationId: getService
+      tags:
+        - catalog
+      summary: Read a service
+      description: A service with its options, add-ons, property types and badges. A hidden service is `404`. No authentication.
+      security: []
+      parameters:
+        - name: service_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ServiceId'
+          example: cleaning
+      responses:
+        '200':
+          description: The service.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceDetail'
+              examples:
+                cleaning:
+                  summary: Cleaning, by the hour and property type
+                  value:
+                    id: cleaning
+                    name:
+                      vi: Dọn dẹp nhà
+                      en: House cleaning
+                    icon_url: https://files.example.com/services/cleaning-icon.png
+                    image_url: null
+                    province_codes:
+                      - '01'
+                      - '79'
+                    week_days:
+                      - monday
+                      - tuesday
+                      - wednesday
+                      - thursday
+                      - friday
+                      - saturday
+                      - sunday
+                    minimum_notice_minutes: 120
+                    maximum_days_ahead: 7
+                    property_types:
+                      - id: apartment
+                        name:
+                          vi: Căn hộ
+                          en: Apartment
+                    options:
+                      - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                        name:
+                          vi: 2 giờ
+                          en: 2 hours
+                        property_type_id: apartment
+                        working_minutes: 120
+                        currency: VND
+                        price: 200000
+                    add_ons:
+                      - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+                        name:
+                          vi: Ủi đồ
+                          en: Ironing
+                        icon_url: null
+                        working_minutes: 60
+                        maximum_quantity: 3
+                        currency: VND
+                        price: 50000
+                    badges:
+                      - name:
+                          vi: Có bảo hiểm
+                          en: Insured
+                        icon_url: null
+                repairs:
+                  summary: Repairs, by the job
+                  value:
+                    id: repairs
+                    name:
+                      vi: Sửa điện nước
+                      en: Repairs
+                    icon_url: null
+                    image_url: null
+                    province_codes:
+                      - '79'
+                    week_days:
+                      - monday
+                      - tuesday
+                      - wednesday
+                      - thursday
+                      - friday
+                      - saturday
+                    minimum_notice_minutes: 60
+                    maximum_days_ahead: null
+                    property_types: []
+                    options:
+                      - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e61
+                        name:
+                          vi: Thay vòi nước
+                          en: Replace a tap
+                        property_type_id: null
+                        working_minutes: null
+                        currency: VND
+                        price: 150000
+                    add_ons: []
+                    badges: []
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/services/{service_id}/price:
+    post:
+      operationId: calculateServicePrice
+      tags:
+        - catalog
+      summary: Calculate the price of a service
+      description: |
+        The full price for these choices, with a line for every part. Nothing is saved or reserved.
+        The API is the only place that calculates prices: apps show this answer and never add up
+        amounts themselves. A booking calculates the price again, so it can differ when a price has
+        changed in between. No authentication.
+
+        How it is calculated:
+
+        1. The price of the option.
+        2. Each add-on: its price × quantity.
+        3. Every surcharge that fits the option, the date, the week day and the time of the start
+           in Vietnam; the end of the work does not count. A surcharge is a fixed amount, a
+           percentage of the option price without add-ons, or both. All that fit are added.
+           Percentages are rounded half up to the whole đồng.
+
+        Choices that cannot be booked are `422 validation_failed`. `errors[].code` says why:
+
+        | `field` | `code` | Reason |
+        |---|---|---|
+        | `option_id`, `add_ons.0.add_on_id` | `not_available` | unknown, hidden or of another service |
+        | `add_ons.0.add_on_id` | `duplicate` | the same add-on twice |
+        | `add_ons.0.quantity` | `too_many` | more than its `maximum_quantity` |
+        | `province_code` | `not_offered` | the service is not offered there |
+        | `scheduled_at` | `too_early` | in the past, or sooner than `minimum_notice_minutes` |
+        | `scheduled_at` | `too_late` | later than `maximum_days_ahead` |
+        | `scheduled_at` | `closed_day` | not on one of the `week_days` |
+      security: []
+      parameters:
+        - name: service_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ServiceId'
+          example: cleaning
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceRequest'
+            examples:
+              cleaning:
+                summary: Cleaning on a Saturday evening, with two add-ons
+                value:
+                  option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                  add_ons:
+                    - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+                      quantity: 2
+                  province_code: '79'
+                  scheduled_at: '2026-12-26T11:30:00Z'
+              repairs:
+                summary: A repair without extras
+                value:
+                  option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e61
+                  province_code: '79'
+                  scheduled_at: '2026-12-28T02:00:00Z'
+      responses:
+        '200':
+          description: The price.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicePrice'
+              examples:
+                cleaning:
+                  summary: Cleaning on a Saturday evening, with two add-ons
+                  value:
+                    lines:
+                      - type: option
+                        name:
+                          vi: 2 giờ
+                          en: 2 hours
+                        quantity: 1
+                        currency: VND
+                        unit_price: 200000
+                        amount: 200000
+                      - type: add_on
+                        name:
+                          vi: Ủi đồ
+                          en: Ironing
+                        quantity: 2
+                        currency: VND
+                        unit_price: 50000
+                        amount: 100000
+                      - type: surcharge
+                        name:
+                          vi: Phụ phí buổi tối
+                          en: Evening surcharge
+                        quantity: 1
+                        currency: VND
+                        unit_price: 20000
+                        amount: 20000
+                    working_minutes: 240
+                    currency: VND
+                    total: 320000
+                repairs:
+                  summary: A repair without extras
+                  value:
+                    lines:
+                      - type: option
+                        name:
+                          vi: Thay vòi nước
+                          en: Replace a tap
+                        quantity: 1
+                        currency: VND
+                        unit_price: 150000
+                        amount: 150000
+                    working_minutes: null
+                    currency: VND
+                    total: 150000
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/RateLimited'
 components:
@@ -1173,6 +1464,437 @@ components:
               province_code: '01'
           next_cursor: null
           has_more: false
+    ServiceId:
+      title: ServiceId
+      description: Key of a service. A readable word that never changes, so it can stand in links (`api-naming.md` section 3).
+      type: string
+      maxLength: 50
+      pattern: ^[a-z][a-z0-9_]*$
+      examples:
+        - cleaning
+    WeekDay:
+      title: WeekDay
+      description: A day of the week in Vietnam (`Asia/Ho_Chi_Minh`).
+      type: string
+      enum:
+        - monday
+        - tuesday
+        - wednesday
+        - thursday
+        - friday
+        - saturday
+        - sunday
+      examples:
+        - monday
+    Service:
+      title: Service
+      description: A service that customers can book. The list shows this part; reading one service adds its options and prices.
+      type: object
+      required:
+        - id
+        - name
+        - icon_url
+        - image_url
+        - province_codes
+        - week_days
+        - minimum_notice_minutes
+        - maximum_days_ahead
+      properties:
+        id:
+          $ref: '#/components/schemas/ServiceId'
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+        description:
+          description: Left out when there is none.
+          $ref: '#/components/schemas/LocalizedText'
+        icon_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          examples:
+            - https://files.example.com/services/cleaning-icon.png
+        image_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          examples:
+            - https://files.example.com/services/cleaning.jpg
+        province_codes:
+          type: array
+          description: Provinces where the service is offered.
+          items:
+            $ref: '#/components/schemas/ProvinceCode'
+          examples:
+            - - '79'
+              - '01'
+        week_days:
+          type: array
+          description: Days on which a job can start.
+          items:
+            $ref: '#/components/schemas/WeekDay'
+        minimum_notice_minutes:
+          type: integer
+          minimum: 0
+          description: How long before its start a job must be booked.
+          examples:
+            - 120
+        maximum_days_ahead:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          description: How many days ahead a job can be booked, counted in Vietnamese calendar days; `null` for no limit.
+          examples:
+            - 7
+      examples:
+        - id: cleaning
+          name:
+            vi: Dọn dẹp nhà
+            en: House cleaning
+          icon_url: https://files.example.com/services/cleaning-icon.png
+          image_url: null
+          province_codes:
+            - '01'
+            - '79'
+          week_days:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+          minimum_notice_minutes: 120
+          maximum_days_ahead: 7
+    ServiceList:
+      title: ServiceList
+      description: One page of services.
+      allOf:
+        - $ref: '#/components/schemas/ListPage'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Service'
+      examples:
+        - items: []
+          next_cursor: null
+          has_more: false
+    PropertyType:
+      title: PropertyType
+      description: A kind of place where the work is done, such as an apartment or a villa.
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Readable word that never changes.
+          examples:
+            - apartment
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+      examples:
+        - id: apartment
+          name:
+            vi: Căn hộ
+            en: Apartment
+    ServiceOption:
+      title: ServiceOption
+      description: |
+        One thing the customer can book within a service, such as "2 hours" of cleaning or
+        "replace a tap". A booking has exactly one.
+      type: object
+      required:
+        - id
+        - name
+        - property_type_id
+        - working_minutes
+        - currency
+        - price
+      properties:
+        id:
+          $ref: '#/components/schemas/ResourceId'
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+        description:
+          description: Left out when there is none.
+          $ref: '#/components/schemas/LocalizedText'
+        property_type_id:
+          type:
+            - string
+            - 'null'
+          description: The property type this option is for; `null` when it fits every place.
+          examples:
+            - apartment
+        working_minutes:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: Planned length of the work; `null` when it is not known before the partner has looked at the job.
+          examples:
+            - 120
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        price:
+          description: Price without add-ons and surcharges. Ask for the full price before showing a total.
+          $ref: '#/components/schemas/MoneyAmount'
+      examples:
+        - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+          name:
+            vi: 2 giờ
+            en: 2 hours
+          property_type_id: apartment
+          working_minutes: 120
+          currency: VND
+          price: 200000
+    AddOn:
+      title: AddOn
+      description: Something extra the customer can add to a booking, such as ironing or bringing cleaning tools.
+      type: object
+      required:
+        - id
+        - name
+        - icon_url
+        - working_minutes
+        - maximum_quantity
+        - currency
+        - price
+      properties:
+        id:
+          $ref: '#/components/schemas/ResourceId'
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+        description:
+          description: Left out when there is none.
+          $ref: '#/components/schemas/LocalizedText'
+        icon_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          examples:
+            - https://files.example.com/add-ons/ironing.png
+        working_minutes:
+          type: integer
+          minimum: 0
+          description: Time that one of it adds to the work; 0 when it adds none.
+          examples:
+            - 60
+        maximum_quantity:
+          type: integer
+          minimum: 1
+          description: Largest quantity in one booking; 1 when it can only be chosen or not.
+          examples:
+            - 3
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        price:
+          description: Price of one. It is multiplied by the quantity.
+          $ref: '#/components/schemas/MoneyAmount'
+      examples:
+        - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+          name:
+            vi: Ủi đồ
+            en: Ironing
+          icon_url: null
+          working_minutes: 60
+          maximum_quantity: 3
+          currency: VND
+          price: 50000
+    ServiceBadge:
+      title: ServiceBadge
+      description: A promise shown with a service, such as "background checked".
+      type: object
+      required:
+        - name
+        - icon_url
+      properties:
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+        description:
+          description: Left out when there is none.
+          $ref: '#/components/schemas/LocalizedText'
+        icon_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          examples:
+            - https://files.example.com/badges/insured.png
+      examples:
+        - name:
+            vi: Có bảo hiểm
+            en: Insured
+          icon_url: null
+    ServiceDetail:
+      title: ServiceDetail
+      description: |
+        A service with everything a booking screen needs. Surcharges are not listed: they depend on
+        the start time, and the price answer names each one that applies.
+      allOf:
+        - $ref: '#/components/schemas/Service'
+        - type: object
+          required:
+            - property_types
+            - options
+            - add_ons
+            - badges
+          properties:
+            property_types:
+              type: array
+              description: Property types used by the options, in display order; empty when the service does not ask for one.
+              items:
+                $ref: '#/components/schemas/PropertyType'
+            options:
+              type: array
+              description: In display order.
+              items:
+                $ref: '#/components/schemas/ServiceOption'
+            add_ons:
+              type: array
+              description: In display order.
+              items:
+                $ref: '#/components/schemas/AddOn'
+            badges:
+              type: array
+              description: In display order.
+              items:
+                $ref: '#/components/schemas/ServiceBadge'
+    AddOnChoice:
+      title: AddOnChoice
+      description: An add-on with its quantity.
+      type: object
+      required:
+        - add_on_id
+        - quantity
+      properties:
+        add_on_id:
+          $ref: '#/components/schemas/ResourceId'
+        quantity:
+          type: integer
+          minimum: 1
+          description: At most the add-on's `maximum_quantity`.
+          examples:
+            - 2
+      examples:
+        - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+          quantity: 2
+    PriceRequest:
+      title: PriceRequest
+      description: |
+        What the customer wants to book. It has no amounts: only the API calculates prices. The
+        property type comes from the option.
+      type: object
+      required:
+        - option_id
+        - province_code
+        - scheduled_at
+      properties:
+        option_id:
+          $ref: '#/components/schemas/ResourceId'
+        add_ons:
+          type: array
+          maxItems: 50
+          description: Each add-on at most once.
+          default: []
+          items:
+            $ref: '#/components/schemas/AddOnChoice'
+        province_code:
+          $ref: '#/components/schemas/ProvinceCode'
+        scheduled_at:
+          description: When the work should start.
+          $ref: '#/components/schemas/Timestamp'
+      examples:
+        - option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+          add_ons:
+            - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+              quantity: 2
+          province_code: '79'
+          scheduled_at: '2026-12-26T11:30:00Z'
+    PriceLine:
+      title: PriceLine
+      description: One part of a price.
+      type: object
+      required:
+        - type
+        - name
+        - quantity
+        - currency
+        - unit_price
+        - amount
+      properties:
+        type:
+          type: string
+          enum:
+            - option
+            - add_on
+            - surcharge
+          description: Where the amount comes from.
+          examples:
+            - surcharge
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+        quantity:
+          type: integer
+          minimum: 1
+          examples:
+            - 1
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        unit_price:
+          $ref: '#/components/schemas/MoneyAmount'
+        amount:
+          description: '`quantity` × `unit_price`.'
+          $ref: '#/components/schemas/MoneyAmount'
+      examples:
+        - type: surcharge
+          name:
+            vi: Phụ phí buổi tối
+            en: Evening surcharge
+          quantity: 1
+          currency: VND
+          unit_price: 20000
+          amount: 20000
+    ServicePrice:
+      title: ServicePrice
+      description: |
+        The full price of a service at a start time. `total` is the sum of the `amount` of all lines.
+        Vouchers and taxes are not part of it.
+      type: object
+      required:
+        - lines
+        - working_minutes
+        - currency
+        - total
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          description: The option first, then the add-ons, then one line for each surcharge that applies.
+          items:
+            $ref: '#/components/schemas/PriceLine'
+        working_minutes:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: Planned length of the work with all add-ons; `null` when the option has none.
+          examples:
+            - 240
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        total:
+          $ref: '#/components/schemas/MoneyAmount'
   parameters:
     Limit:
       name: limit
