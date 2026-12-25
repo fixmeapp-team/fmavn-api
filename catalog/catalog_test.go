@@ -103,6 +103,8 @@ func TestServiceDetail(t *testing.T) {
 		AssertJSONPath("week_days.6", "sunday").
 		AssertJSONPath("minimum_notice_minutes", 120).
 		AssertJSONPath("maximum_days_ahead", 7).
+		AssertJSONPath("earliest_start_time", "07:00").
+		AssertJSONPath("latest_end_time", "22:00").
 		AssertJSONPath("options.0.price", 200000).
 		AssertJSONPath("options.0.currency", "VND").
 		AssertJSONPath("add_ons.0.maximum_quantity", 3)
@@ -166,6 +168,9 @@ func TestDatabaseRefusesBrokenRows(t *testing.T) {
 		{"catalog.services", db.Values{"week_days": "{0}"}},
 		{"catalog.services", db.Values{"icon_url": "http://example.com/icon.png"}},
 		{"catalog.services", db.Values{"minimum_notice_minutes": -1}},
+		{"catalog.services", db.Values{"earliest_start_time": "22:00", "latest_end_time": "06:00"}},
+		{"catalog.services", db.Values{"latest_end_time": "24:00"}},
+		{"catalog.services", db.Values{"latest_end_time": nil}},
 		{"catalog.service_options", db.Values{"price": -1}},
 		{"catalog.service_options", db.Values{"working_minutes": 0}},
 		{"catalog.service_options", db.Values{"service_id": "nothing"}},

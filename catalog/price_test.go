@@ -60,7 +60,7 @@ func TestPriceIsTheSumOfItsLines(t *testing.T) {
 			[]string{"option 1x400000", "add_on 1x50000", "surcharge 1x40000"}, 490_000, 300},
 		"other property type": {CLEANING_PRICE_PATH, makeChoice(APARTMENT_OPTION, "2026-12-26 09:00"),
 			[]string{"option 1x200000"}, 200_000, 120},
-		"two surcharges": {CLEANING_PRICE_PATH, makeChoice(HOUSE_OPTION, "2026-12-26 19:00"),
+		"two surcharges": {CLEANING_PRICE_PATH, makeChoice(HOUSE_OPTION, "2026-12-26 18:00"),
 			[]string{"option 1x400000", "surcharge 1x20000", "surcharge 1x40000"}, 460_000, 240},
 		"other service": {REPAIRS_PRICE_PATH, makeChoice(REPAIR_OPTION, "2026-12-26 19:00"),
 			[]string{"option 1x150001"}, 150_001, 0},
@@ -83,11 +83,12 @@ func TestPriceIsTheSumOfItsLines(t *testing.T) {
 
 func TestFixedAmountAndPercentageInOneSurcharge(t *testing.T) {
 	client := newPriceClient(t).TravelTo(parseVietnamTime("2027-02-04 10:00"))
+	openAllDay(t, client)
 
 	// 50,000 and 50 % from 5 to 10 February, both days included.
 	totalCases := map[string]int64{
-		"2027-02-04 23:59": 200_000, "2027-02-05 00:00": 350_000,
-		"2027-02-10 23:59": 350_000, "2027-02-11 00:00": 200_000,
+		"2027-02-04 23:58": 200_000, "2027-02-05 00:00": 350_000,
+		"2027-02-10 23:58": 350_000, "2027-02-11 00:00": 200_000,
 	}
 	for startText, wantTotal := range totalCases {
 		assertTotal(t, client, CLEANING_PRICE_PATH, makeChoice(APARTMENT_OPTION, startText), startText, wantTotal)
@@ -96,6 +97,7 @@ func TestFixedAmountAndPercentageInOneSurcharge(t *testing.T) {
 
 func TestSurchargePeriodIncludesBothEnds(t *testing.T) {
 	client := newPriceClient(t)
+	openAllDay(t, client)
 
 	totalCases := map[string]int64{
 		"2026-12-25 17:59": 200_000, "2026-12-25 18:00": 220_000,
@@ -108,6 +110,7 @@ func TestSurchargePeriodIncludesBothEnds(t *testing.T) {
 
 func TestVietnameseDayCounts(t *testing.T) {
 	client := newPriceClient(t)
+	openAllDay(t, client)
 
 	// 00:30 on Saturday in Vietnam is Friday in UTC, 00:30 on Monday is Sunday.
 	totalCases := map[string]int64{"2026-12-26 00:30": 440_000, "2026-12-28 00:30": 400_000}
@@ -170,7 +173,7 @@ func TestChoicesThatCannotBeBooked(t *testing.T) {
 	}
 	// The first and the last possible moment.
 	client.PostJSON(CLEANING_PRICE_PATH, makeChoice(APARTMENT_OPTION, "2026-12-24 12:00")).AssertOK()
-	client.PostJSON(CLEANING_PRICE_PATH, makeChoice(APARTMENT_OPTION, "2026-12-31 23:59")).AssertOK()
+	client.PostJSON(CLEANING_PRICE_PATH, makeChoice(APARTMENT_OPTION, "2026-12-31 20:00")).AssertOK()
 }
 
 func TestRefusalsSpeakTheLanguageOfTheCustomer(t *testing.T) {
@@ -224,6 +227,16 @@ func newPriceClient(t testing.TB) *laraveltest.Client {
 	t.Helper()
 
 	return newExampleClient(t).TravelTo(testNow)
+}
+
+// openAllDay lets a test use the minutes around midnight.
+func openAllDay(t testing.TB, client *laraveltest.Client) {
+	t.Helper()
+
+	updateRow(t, client, "catalog.services", "cleaning", db.Values{"earliest_start_time": "00:00", "latest_end_time": "23:59"})
+	for _, optionId := range []string{APARTMENT_OPTION, HOUSE_OPTION} {
+		updateRow(t, client, "catalog.service_options", optionId, db.Values{"working_minutes": 1})
+	}
 }
 
 // makeChoice takes the add-ons as pairs of id and quantity.

@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"fmt"
+
 	"app/support/apiproblems"
 	"app/system"
 )
@@ -14,9 +16,10 @@ const (
 	TOO_EARLY        = "too_early"
 	TOO_LATE         = "too_late"
 	CLOSED_DAY       = "closed_day"
+	OUTSIDE_HOURS    = "outside_working_hours"
 )
 
-// refusalMessages are shown to customers.
+// refusalMessages are shown to customers. %s stands for the message values.
 var refusalMessages = map[string]localizedText{
 	NOT_AVAILABLE:    {"vi": "Lựa chọn này không còn nữa", "en": "This choice is no longer available"},
 	DUPLICATE_CHOICE: {"vi": "Dịch vụ thêm này đã được chọn", "en": "This add-on is already chosen"},
@@ -25,6 +28,7 @@ var refusalMessages = map[string]localizedText{
 	TOO_EARLY:        {"vi": "Hãy chọn thời gian bắt đầu muộn hơn", "en": "Choose a later start time"},
 	TOO_LATE:         {"vi": "Hãy chọn thời gian bắt đầu sớm hơn", "en": "Choose an earlier start time"},
 	CLOSED_DAY:       {"vi": "Dịch vụ không hoạt động vào ngày này", "en": "This service is not offered on this day"},
+	OUTSIDE_HOURS:    {"vi": "Hãy chọn giờ để công việc bắt đầu từ %s và kết thúc muộn nhất lúc %s", "en": "Choose a time so that the work starts at %s or later and ends by %s"},
 }
 
 // PriceRefusal says why a choice has no price, field by field.
@@ -35,6 +39,8 @@ type PriceRefusal struct {
 type refusedField struct {
 	fieldName   string
 	refusalCode string
+	// messageValues fill the gaps in the message.
+	messageValues []any
 }
 
 func (priceRefusal *PriceRefusal) Error() string {
@@ -50,12 +56,12 @@ func (priceRefusal *PriceRefusal) ConvertToProblem(languageCode string) error {
 		if !isTranslated {
 			refusalText = refusalMessages[foundProblem.refusalCode][system.DEFAULT_LANGUAGE]
 		}
-		fieldProblems = append(fieldProblems, apiproblems.FieldProblem{Field: foundProblem.fieldName, Code: foundProblem.refusalCode, Message: refusalText})
+		fieldProblems = append(fieldProblems, apiproblems.FieldProblem{Field: foundProblem.fieldName, Code: foundProblem.refusalCode, Message: fmt.Sprintf(refusalText, foundProblem.messageValues...)})
 	}
 
 	return apiproblems.NewFieldProblems(fieldProblems[0], fieldProblems[1:]...)
 }
 
-func (priceRefusal *PriceRefusal) addProblem(fieldName string, refusalCode string) {
-	priceRefusal.foundProblems = append(priceRefusal.foundProblems, refusedField{fieldName: fieldName, refusalCode: refusalCode})
+func (priceRefusal *PriceRefusal) addProblem(fieldName string, refusalCode string, messageValues ...any) {
+	priceRefusal.foundProblems = append(priceRefusal.foundProblems, refusedField{fieldName: fieldName, refusalCode: refusalCode, messageValues: messageValues})
 }
