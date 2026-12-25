@@ -33,6 +33,9 @@ var (
 	cancelByCustomer = statusAction{
 		fromStatuses: []bookingStatus{NEW_STATUS}, toStatus: CANCELED_STATUS, changedBy: CUSTOMER_ACTOR,
 	}
+	cancelWithoutPartner = statusAction{
+		fromStatuses: []bookingStatus{NEW_STATUS}, toStatus: CANCELED_STATUS, changedBy: SYSTEM_ACTOR, systemReason: new(NO_PARTNER_REASON),
+	}
 	cancelForDeletedAccount = statusAction{
 		fromStatuses: []bookingStatus{NEW_STATUS, ASSIGNED_STATUS, IN_PROGRESS_STATUS, CONFIRMING_STATUS},
 		toStatus:     CANCELED_STATUS, changedBy: SYSTEM_ACTOR, systemReason: new(ACCOUNT_DELETED_REASON),

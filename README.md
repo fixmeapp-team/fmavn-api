@@ -70,7 +70,7 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 
 ### Release image
 
-`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` and once with `geo:load` before each deploy.
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups, and every minute cancels bookings that found no partner (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` and once with `geo:load` before each deploy.
 
 ## Modules
 
@@ -179,6 +179,8 @@ The map point is checked roughly (`geo.IsPointInVietnam`): swapped and faraway p
 - **Limits:** at most 10 open bookings per customer, and only cash for now.
 
 `changeStatus` (`booking/status_changes.go`) is the only way to change a status. It locks the booking, checks that the change is allowed, writes the history (`booking.status_changes`) and dispatches `booking.BookingStatusChanged`. A new kind of change is a new `statusAction` there. Customers can cancel only while the status is `new`.
+
+A booking that is still `new` at its start time is canceled by the system, usually within a minute (`booking/missed_starts.go`). This needs the scheduler: without `schedule:work` such bookings stay open. After a pause the next run cancels all of them.
 
 When an account is deleted, its open bookings are canceled at once. Seven days later a nightly task removes name, phone number, street, notes, map point and the customer's cancel reason from all its bookings.
 
