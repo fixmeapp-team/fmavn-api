@@ -24,6 +24,8 @@ type ProblemDetails struct {
 	Code   string         `json:"code"`
 	Detail string         `json:"detail,omitempty"`
 	Errors []FieldProblem `json:"errors,omitempty"`
+	// Members are extra fields that the contract gives this problem.
+	Members map[string]any `json:",embed"`
 }
 
 // FieldProblem is one invalid field or parameter inside a problem.
@@ -38,6 +40,13 @@ type FieldProblem struct {
 type CodedError interface {
 	error
 	GetProblemCode() string
+}
+
+// DetailedError lets a domain error add fields to its problem, such as the new
+// price of a "price_changed".
+type DetailedError interface {
+	error
+	GetProblemMembers() map[string]any
 }
 
 var statusCodeMap = map[int]string{
@@ -70,6 +79,10 @@ func RespondWithProblem(r *web.Request, rendered *web.Response, err error) *web.
 		Code:   problemCode,
 		Detail: web.PublicMessage(r, err),
 		Errors: collectFieldProblems(err),
+	}
+
+	if detailedError, isDetailed := errors.AsType[DetailedError](err); isDetailed {
+		problemBody.Members = detailedError.GetProblemMembers()
 	}
 
 	problemResponse := web.JSON(problemBody).WithStatus(status)

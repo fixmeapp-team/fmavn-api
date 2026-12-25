@@ -50,6 +50,14 @@ func (priceRefusal *PriceRefusal) Error() string {
 // ConvertToProblem makes the `422 validation_failed` of the contract, with
 // messages in the language of the customer.
 func (priceRefusal *PriceRefusal) ConvertToProblem(languageCode string) error {
+	fieldProblems := priceRefusal.ListFieldProblems(languageCode)
+
+	return apiproblems.NewFieldProblems(fieldProblems[0], fieldProblems[1:]...)
+}
+
+// ListFieldProblems is for endpoints that find more problems than these. There
+// is always at least one.
+func (priceRefusal *PriceRefusal) ListFieldProblems(languageCode string) []apiproblems.FieldProblem {
 	var fieldProblems []apiproblems.FieldProblem
 	for _, foundProblem := range priceRefusal.foundProblems {
 		refusalText, isTranslated := refusalMessages[foundProblem.refusalCode][languageCode]
@@ -59,7 +67,7 @@ func (priceRefusal *PriceRefusal) ConvertToProblem(languageCode string) error {
 		fieldProblems = append(fieldProblems, apiproblems.FieldProblem{Field: foundProblem.fieldName, Code: foundProblem.refusalCode, Message: fmt.Sprintf(refusalText, foundProblem.messageValues...)})
 	}
 
-	return apiproblems.NewFieldProblems(fieldProblems[0], fieldProblems[1:]...)
+	return fieldProblems
 }
 
 func (priceRefusal *PriceRefusal) addProblem(fieldName string, refusalCode string, messageValues ...any) {
