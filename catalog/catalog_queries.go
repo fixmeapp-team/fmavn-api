@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -50,6 +51,26 @@ func listServiceBadges(ctx context.Context, serviceId string) ([]storedBadge, er
 		from catalog.badges join catalog.service_badges on badge_id = badges.id
 		where service_id = ?
 		order by service_badges.sort_order, badges.id`, serviceId)
+}
+
+// listFittingSurcharges returns every active surcharge for this option and
+// start. Dates, week days and times are Vietnamese; the time counts in whole
+// minutes, so a surcharge until 21:00 includes 21:00:59.
+func listFittingSurcharges(ctx context.Context, serviceId string, chosenOption storedOption, localStart time.Time) ([]storedSurcharge, error) {
+	startDate, startTime := localStart.Format(time.DateOnly), localStart.Format("15:04")
+
+	return db.Select[storedSurcharge](ctx, `
+		select name, fixed_amount, basis_points
+		from catalog.surcharges
+		where service_id = ? and is_active
+			and (option_id is null or option_id = ?)
+			and (property_type_id is null or property_type_id = ?)
+			and (starts_on is null or starts_on <= ?::date)
+			and (ends_on is null or ends_on >= ?::date)
+			and extract(isodow from ?::date) = any(week_days)
+			and (from_time is null or ?::time between from_time and until_time)
+		order by id`,
+		serviceId, chosenOption.ID, chosenOption.PropertyTypeID, startDate, startDate, startDate, startTime)
 }
 
 // listUsedPropertyTypes returns the property types of the visible options.
