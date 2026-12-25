@@ -178,6 +178,10 @@ The map point is checked roughly (`geo.IsPointInVietnam`): swapped and faraway p
 - **Number:** `FMA-2612-0042` is year, month and a counter that starts again each Vietnamese month (`booking.number_counters`).
 - **Limits:** at most 10 open bookings per customer, and only cash for now.
 
+`changeStatus` (`booking/status_changes.go`) is the only way to change a status. It locks the booking, checks that the change is allowed, writes the history (`booking.status_changes`) and dispatches `booking.BookingStatusChanged`. A new kind of change is a new `statusAction` there. Customers can cancel only while the status is `new`.
+
+When an account is deleted, its open bookings are canceled at once. Seven days later a nightly task removes name, phone number, street, notes, map point and the customer's cancel reason from all its bookings.
+
 `booking.BookingCreated` is dispatched after saving. No partner can take a booking yet, so do not open this to real customers.
 
 ## Error responses

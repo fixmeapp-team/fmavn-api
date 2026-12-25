@@ -18,6 +18,8 @@ const (
 	CANCELED_STATUS    bookingStatus = "canceled"
 )
 
+var allStatuses = []bookingStatus{NEW_STATUS, ASSIGNED_STATUS, IN_PROGRESS_STATUS, CONFIRMING_STATUS, COMPLETED_STATUS, CANCELED_STATUS}
+
 // closedStatuses are the statuses that a booking never leaves.
 var closedStatuses = []bookingStatus{COMPLETED_STATUS, CANCELED_STATUS}
 
@@ -27,6 +29,14 @@ type bookingActor string
 const (
 	CUSTOMER_ACTOR bookingActor = "customer"
 	SYSTEM_ACTOR   bookingActor = "system"
+)
+
+// systemReason is why the system canceled a booking.
+type systemReason string
+
+const (
+	NO_PARTNER_REASON      systemReason = "no_partner"
+	ACCOUNT_DELETED_REASON systemReason = "account_deleted"
 )
 
 // CASH_PAYMENT is the only method that can be booked until online payment exists.
@@ -66,8 +76,11 @@ type storedBooking struct {
 	Total         int64
 	CanceledAt    *time.Time
 	CanceledBy    *bookingActor
-	CancelReason  *string
+	// CancelReason is what a person wrote, SystemReason why the system canceled.
+	CancelReason *string
+	SystemReason *systemReason
 
+	AccountDeletedAt      *time.Time
 	PersonalDataRemovedAt *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time

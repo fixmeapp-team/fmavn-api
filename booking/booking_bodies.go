@@ -6,8 +6,10 @@ import (
 	"uuid"
 
 	"go.laravel.com/db"
+	"go.laravel.com/web"
 
 	"app/catalog"
+	"app/system"
 )
 
 // bookingBody is the contract's Booking schema.
@@ -75,7 +77,18 @@ func findPriceLines(ctx context.Context, savedBookings ...storedBooking) (map[uu
 	return linesByBooking, nil
 }
 
-func makeBookingBody(savedBooking storedBooking, priceLines []catalog.PriceLine) bookingBody {
+// systemReasonTexts are shown to customers.
+var systemReasonTexts = map[systemReason]system.TranslatedText{
+	NO_PARTNER_REASON:      {"vi": "Không tìm được đối tác trước giờ bắt đầu", "en": "No partner was found before the start time"},
+	ACCOUNT_DELETED_REASON: {"vi": "Tài khoản đã bị xóa", "en": "The account was deleted"},
+}
+
+func makeBookingBody(webRequest *web.Request, savedBooking storedBooking, priceLines []catalog.PriceLine) bookingBody {
+	cancelReason := savedBooking.CancelReason
+	if savedBooking.SystemReason != nil {
+		cancelReason = new(system.ChooseText(webRequest, systemReasonTexts[*savedBooking.SystemReason]))
+	}
+
 	return bookingBody{
 		ID:             savedBooking.ID,
 		Code:           savedBooking.Code,
@@ -105,7 +118,7 @@ func makeBookingBody(savedBooking storedBooking, priceLines []catalog.PriceLine)
 		Total:         savedBooking.Total,
 		CanceledAt:    convertToUtc(savedBooking.CanceledAt),
 		CanceledBy:    savedBooking.CanceledBy,
-		CancelReason:  savedBooking.CancelReason,
+		CancelReason:  cancelReason,
 		CreatedAt:     savedBooking.CreatedAt.UTC(),
 	}
 }
