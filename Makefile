@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up down reset logs migrate database dev test
+.PHONY: help up down reset logs migrate database dev worker test
 
 DATABASE_NAME := fma_fixmeappvn
 AIR_VERSION := v1.68.0
@@ -29,6 +29,9 @@ database: ## Native: create the database, its schemas and the framework tables
 
 dev: ## Native: run the API, rebuild on change
 	go run github.com/air-verse/air@$(AIR_VERSION) -c .air.server.toml
+
+worker: ## Native: run queued jobs, such as sending SMS
+	go run . queue:work
 
 test: ## Run all tests (needs a PostgreSQL in DATABASE_URL)
 	go test ./...

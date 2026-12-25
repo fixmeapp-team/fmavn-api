@@ -33,3 +33,8 @@ func ResignToken(tokenText string, encodedKey string) (string, error) {
 
 	return resignedToken.SignedString(otherKey.privateKey)
 }
+
+// HashOtpCode returns what the database would hold for this code.
+var HashOtpCode = hashOtpCode
+
+type StoredOtpCode = storedOtpCode
