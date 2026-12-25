@@ -13,7 +13,8 @@ The FixMeApp REST API, built on Laravel for Go (`go.laravel.com`, version pinned
 - `main.go`, `bootstrap/app.go`: application options; routes are mounted under `/v1` (`APIPrefix`).
 - `<module>/` (`identity`, `catalog`, `booking` …): one package per business domain, holding its routes, handlers, models, jobs and migrations. Read `docs/modules.md` before adding code to a module or adding a module.
 - `routes/api.go`: routes that belong to no module; contract routes go in their module.
-- `support/apiproblems/`: turns every error response into RFC 9457 problem details (`application/problem+json`) with a stable `code`. For a code of the contract, return `apiproblems.NewCodedProblem(status, code, detail)`.
+- `support/apiproblems/`: turns every error response into RFC 9457 problem details (`application/problem+json`) with a stable `code`. For a code of the contract, return `apiproblems.NewCodedProblem(status, code, detail)`; for a 422 that names fields, `apiproblems.NewFieldProblems`.
+- `catalog.CalculatePrice`: the only place that calculates the price of a service. Never use a price sent by an app.
 - `support/listpages/`: `limit`, `cursor` and `q` of every list endpoint, and the contract's ListPage answer. Order by columns that are unique together.
 - `support/requestlimits/`: add `requestlimits.PublicReadLimit{}` to every public route that reads data.
 - `database/migrations/`: framework tables (cache, jobs). Business modules keep their own migrations in `<module>/migrations/`, in their own PostgreSQL schema (ADR 0002).

@@ -95,6 +95,9 @@ func findProblemCode(err error, status int) string {
 }
 
 func collectFieldProblems(err error) []FieldProblem {
+	if problemList, isList := errors.AsType[*fieldProblemList](err); isList {
+		return problemList.fieldProblems
+	}
 	inputError, isInput := errors.AsType[*web.InputError](err)
 	if !isInput {
 		return nil

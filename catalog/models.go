@@ -55,6 +55,13 @@ type storedAddOn struct {
 	Price           int64       `db:"price"`
 }
 
+// storedSurcharge is the part of a row of catalog.surcharges that a price needs.
+type storedSurcharge struct {
+	Name        storedText `db:"name"`
+	FixedAmount int64      `db:"fixed_amount"`
+	BasisPoints int64      `db:"basis_points"`
+}
+
 // storedBadge is a row of catalog.badges.
 type storedBadge struct {
 	Name        storedText  `db:"name"`
