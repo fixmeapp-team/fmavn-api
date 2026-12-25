@@ -119,12 +119,18 @@ A session lasts 30 days after its last refresh. A refresh token works once; usin
 
 ## Sign-in codes
 
-A person signs in with a phone number and a 6-digit code by SMS (`POST /v1/auth/otp`, then `/v1/auth/otp/verify`). On your machine no SMS is sent: the worker writes it to its log.
+A person signs in with a phone number and a 6-digit code by SMS (`POST /v1/auth/otp`, then `/v1/auth/otp/verify`).
+
+| `APP_ENV` | How the person gets the code |
+|---|---|
+| `local`, `development`, `testing` | The answer to `POST /v1/auth/otp` holds it as `test_code`, and the apps show it next to the code field. With `sms=debug` in `LOG_LEVEL`, the SMS text is also in the worker's log |
+| `staging`, `production` and every other value | Real SMS only. This needs an SMS provider |
+
+Anyone who can reach an environment that returns codes can sign in with any phone number, so keep real customer data out of it.
 
 ```sh
 curl -X POST http://localhost:8080/v1/auth/otp --json '{"phone_number":"+84901234567","app":"customer"}'
-docker compose logs worker | grep FixMeApp     # native: the output of make worker
-curl -X POST http://localhost:8080/v1/auth/otp/verify --json '{"phone_number":"+84901234567","app":"customer","code":"123456"}'
+curl -X POST http://localhost:8080/v1/auth/otp/verify --json '{"phone_number":"+84901234567","app":"customer","code":"<test_code>"}'
 ```
 
 The limits per phone number come from the contract. The limits per IP address and in total are in `.env.example`; reaching one logs the warning `sign-in limit reached`.

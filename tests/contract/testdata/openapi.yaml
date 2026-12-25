@@ -107,6 +107,9 @@ paths:
 
         The answer is the same whether or not the phone number has an account, and also when the
         account is disabled, so it never tells who uses FixMeApp. An invalid phone number is `400`.
+
+        Staging and production send a real SMS. Other environments send none and return the code as
+        `test_code` instead, so testers can sign in.
       security: []
       parameters:
         - $ref: '#/components/parameters/AcceptLanguage'
@@ -126,9 +129,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OtpChallenge'
-              example:
-                expires_at: '2026-12-24T08:33:00Z'
-                resend_at: '2026-12-24T08:31:00Z'
+              examples:
+                real_sms:
+                  summary: Staging and production
+                  value:
+                    expires_at: '2026-12-24T08:33:00Z'
+                    resend_at: '2026-12-24T08:31:00Z'
+                test_environment:
+                  summary: Environments without real SMS
+                  value:
+                    expires_at: '2026-12-24T08:33:00Z'
+                    resend_at: '2026-12-24T08:31:00Z'
+                    test_code: '048213'
         '400':
           description: Malformed body, phone number or app
           content:
@@ -715,6 +727,15 @@ components:
             - $ref: '#/components/schemas/Timestamp'
           description: A new code may be requested from this time on, 60 seconds after the request.
           format: date-time
+        test_code:
+          type: string
+          pattern: ^[0-9]{6}$
+          description: |
+            The generated code, only in environments that send no real SMS, such as development. Show
+            it next to the field where the person enters the code. **Staging and production never
+            send this field**; when it is missing, show nothing.
+          examples:
+            - '048213'
       examples:
         - expires_at: '2026-12-24T08:33:00Z'
           resend_at: '2026-12-24T08:31:00Z'
