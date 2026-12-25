@@ -54,13 +54,19 @@ func (storedOtpCode) TableName() string {
 type otpChallenge struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	ResendAt  time.Time `json:"resend_at"`
+	// TestCode is left out where real SMS are sent.
+	TestCode string `json:"test_code,omitempty"`
 }
 
 // requestOtpCode makes a code and queues its SMS. It never looks at accounts,
 // so neither the answer nor its timing can tell whether one exists.
 func requestOtpCode(ctx context.Context, phoneNumber string, requestedApp clientApp, languageCode string) (otpChallenge, error) {
 	currentTime := date.Now(ctx).UTC().Truncate(time.Second)
-	fixedCode, isTestNumber := laravel.ServicesOf[*signInSettings](ctx).testCodeMap[phoneNumber]
+	activeSettings := laravel.ServicesOf[*signInSettings](ctx)
+	otpCode, isTestNumber := activeSettings.testCodeMap[phoneNumber]
+	if !isTestNumber {
+		otpCode = generateOtpCode()
+	}
 
 	err := db.Transaction(ctx, func(txContext context.Context) error {
 		if err := lockPhoneNumber(txContext, phoneNumber); err != nil {
@@ -70,10 +76,6 @@ func requestOtpCode(ctx context.Context, phoneNumber string, requestedApp client
 			return err
 		}
 
-		otpCode := fixedCode
-		if !isTestNumber {
-			otpCode = generateOtpCode()
-		}
 		newCode := storedOtpCode{
 			ID:          uuid.NewV7(),
 			PhoneNumber: phoneNumber,
@@ -105,7 +107,12 @@ func requestOtpCode(ctx context.Context, phoneNumber string, requestedApp client
 		return otpChallenge{}, err
 	}
 
-	return otpChallenge{ExpiresAt: currentTime.Add(OTP_LIFETIME), ResendAt: currentTime.Add(OTP_RESEND_WAIT)}, nil
+	newChallenge := otpChallenge{ExpiresAt: currentTime.Add(OTP_LIFETIME), ResendAt: currentTime.Add(OTP_RESEND_WAIT)}
+	if activeSettings.isCodeReturned {
+		newChallenge.TestCode = otpCode
+	}
+
+	return newChallenge, nil
 }
 
 // checkPhoneNumberLimits counts the codes of both apps together: they reach the

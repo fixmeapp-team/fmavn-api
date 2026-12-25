@@ -16,7 +16,7 @@ func (IdentityModule) Register(appRegistrar *laravel.Registrar) error {
 		return err
 	}
 
-	loadedSettings, err := loadSignInSettings(appRegistrar.Env())
+	loadedSettings, err := loadSignInSettings(appRegistrar.Env(), appRegistrar.Config().App.Env)
 	if err != nil {
 		return err
 	}

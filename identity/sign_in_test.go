@@ -254,7 +254,8 @@ func TestOtherAddressHasItsOwnLimit(t *testing.T) {
 }
 
 func TestAnswerNeverTellsWhetherAnAccountExists(t *testing.T) {
-	client := tests.New(t).FreezeSecond()
+	// Without the code in the answer, the bodies must be the same.
+	client := tests.New(t, withEnvironment(t, "production")).FreezeSecond()
 	sentTexts := smstest.New(client)
 	createAccount(t, client, makePhone(1), "customer")
 	disabledAccount := createAccount(t, client, makePhone(2), "customer")
@@ -402,6 +403,54 @@ func TestStartWithInvalidSettingsFails(t *testing.T) {
 			t.Errorf("%s=%s: got error %v", variableName, variableValue, err)
 		}
 	}
+}
+
+func TestCodeIsReturnedWithoutRealSms(t *testing.T) {
+	for _, environmentName := range []string{"local", "testing", "development"} {
+		t.Run(environmentName, func(t *testing.T) {
+			client := tests.New(t, withEnvironment(t, environmentName))
+			sentTexts := smstest.New(client)
+
+			requestResponse := requestCode(client, FIRST_PHONE, "customer").AssertStatus(http.StatusAccepted)
+
+			contract.AssertMatchesSchema(t, "OtpChallenge", requestResponse.Body)
+			testCode := readField(t, requestResponse, "test_code")
+			if sentCode := readLastCode(t, sentTexts); testCode != sentCode {
+				t.Errorf("returned %q, sent %q", testCode, sentCode)
+			}
+			verifyCode(client, FIRST_PHONE, "customer", testCode).AssertStatus(http.StatusOK)
+		})
+	}
+}
+
+func TestCodeIsNeverReturnedElsewhere(t *testing.T) {
+	for _, environmentName := range []string{"staging", "production", "", "Local", "prod", "qa", "local-staging"} {
+		t.Run("APP_ENV="+environmentName, func(t *testing.T) {
+			client := tests.New(t, withEnvironment(t, environmentName), laraveltest.Env(map[string]string{"OTP_TEST_NUMBERS": SECOND_PHONE + ":246802"}))
+			sentTexts := smstest.New(client)
+
+			for _, phoneNumber := range []string{FIRST_PHONE, SECOND_PHONE} {
+				requestResponse := requestCode(client, phoneNumber, "customer").AssertStatus(http.StatusAccepted)
+				contract.AssertMatchesSchema(t, "OtpChallenge", requestResponse.Body)
+				if strings.Contains(requestResponse.Body, "test_code") {
+					t.Errorf("the answer has the code: %s", requestResponse.Body)
+				}
+			}
+			verifyCode(client, FIRST_PHONE, "customer", readLastCode(t, sentTexts)).AssertStatus(http.StatusOK)
+		})
+	}
+}
+
+// withEnvironment runs the API as it would run in this environment.
+func withEnvironment(t testing.TB, environmentName string) laraveltest.Option {
+	t.Helper()
+
+	encodedKey, err := identity.GenerateEncodedKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return laraveltest.Env(map[string]string{"APP_ENV": environmentName, "APP_URL": "http://example.com", "ACCESS_TOKEN_KEY": encodedKey})
 }
 
 func requestCode(client *laraveltest.Client, phoneNumber string, clientApp string) *webtest.Response {
