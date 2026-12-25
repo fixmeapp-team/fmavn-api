@@ -38,3 +38,8 @@ func ResignToken(tokenText string, encodedKey string) (string, error) {
 var HashOtpCode = hashOtpCode
 
 type StoredOtpCode = storedOtpCode
+
+var (
+	RemoveEndedSessions = removeEndedSessions
+	RemoveOldOtpCodes   = removeOldOtpCodes
+)

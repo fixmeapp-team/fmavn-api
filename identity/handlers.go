@@ -80,3 +80,39 @@ func verifyOtp(webRequest *web.Request) *web.Response {
 
 	return web.JSON(signedInResult)
 }
+
+// tokenRefreshBody is the contract's TokenRefresh schema.
+type tokenRefreshBody struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+func (refreshBody *tokenRefreshBody) Rules() validation.Rules {
+	return validation.For(refreshBody, rule.Field(&refreshBody.RefreshToken, rule.Required))
+}
+
+func refreshTokens(webRequest *web.Request) *web.Response {
+	refreshBody, err := webRequest.Validate[tokenRefreshBody]()
+	if err != nil {
+		return web.Fail(apiproblems.ConvertToBadRequest(err))
+	}
+
+	refreshLimit := laravel.ServicesOf[*signInSettings](webRequest).addressRefreshLimit
+	if err := limitPerAddress(webRequest, "token_refreshes", refreshLimit); err != nil {
+		return web.Fail(err)
+	}
+
+	newTokens, err := refreshSession(webRequest, refreshBody.RefreshToken)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(newTokens)
+}
+
+func signOut(webRequest *web.Request) *web.Response {
+	if err := revokeSession(webRequest, GetCurrentAccount(webRequest).SessionID); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.NoContent()
+}

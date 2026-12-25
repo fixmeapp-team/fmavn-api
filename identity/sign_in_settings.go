@@ -17,6 +17,9 @@ type signInSettings struct {
 	totalRequestLimit int
 	// Codes tried, per IP address and hour.
 	addressVerificationLimit int
+	// Refreshes, per IP address and hour. An app needs 4 per hour, and many
+	// phones can share one mobile IP address.
+	addressRefreshLimit int
 	// Phone numbers of app-store reviewers, each with its fixed code. They get
 	// no SMS.
 	testCodeMap map[string]string
@@ -27,10 +30,11 @@ func loadSignInSettings(appEnv *config.Env) (*signInSettings, error) {
 		addressRequestLimit:      appEnv.Int("OTP_REQUESTS_PER_IP", 20),
 		totalRequestLimit:        appEnv.Int("OTP_REQUESTS_TOTAL", 1000),
 		addressVerificationLimit: appEnv.Int("OTP_VERIFICATIONS_PER_IP", 100),
+		addressRefreshLimit:      appEnv.Int("TOKEN_REFRESHES_PER_IP", 2000),
 		testCodeMap:              map[string]string{},
 	}
-	if min(loadedSettings.addressRequestLimit, loadedSettings.totalRequestLimit, loadedSettings.addressVerificationLimit) < 1 {
-		return nil, fmt.Errorf("OTP_REQUESTS_PER_IP, OTP_REQUESTS_TOTAL and OTP_VERIFICATIONS_PER_IP must be at least 1")
+	if min(loadedSettings.addressRequestLimit, loadedSettings.totalRequestLimit, loadedSettings.addressVerificationLimit, loadedSettings.addressRefreshLimit) < 1 {
+		return nil, fmt.Errorf("OTP_REQUESTS_PER_IP, OTP_REQUESTS_TOTAL, OTP_VERIFICATIONS_PER_IP and TOKEN_REFRESHES_PER_IP must be at least 1")
 	}
 
 	for entryIndex, testEntry := range appEnv.List("OTP_TEST_NUMBERS") {

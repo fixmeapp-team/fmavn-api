@@ -28,6 +28,7 @@ func (IdentityModule) Register(appRegistrar *laravel.Registrar) error {
 	})
 	appRegistrar.API(registerRoutes)
 	appRegistrar.Commands(makeAccessTokenKey{})
+	appRegistrar.Schedule(scheduleCleanUps)
 	appRegistrar.Migrations(migrations.All...)
 
 	return nil

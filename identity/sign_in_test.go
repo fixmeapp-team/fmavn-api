@@ -226,6 +226,9 @@ func TestAddressAndTotalLimits(t *testing.T) {
 		"tries per address": {map[string]string{"OTP_VERIFICATIONS_PER_IP": "3"}, func(client *webtest.Client, callIndex int) *webtest.Response {
 			return client.WithIP("203.0.113.7").PostJSON(VERIFY_PATH, jsonBody{"phone_number": makePhone(callIndex), "app": "customer", "code": "123456"})
 		}},
+		"refreshes per address": {map[string]string{"TOKEN_REFRESHES_PER_IP": "3"}, func(client *webtest.Client, callIndex int) *webtest.Response {
+			return client.WithIP("203.0.113.7").PostJSON(REFRESH_PATH, jsonBody{"refresh_token": "rt_unknown"})
+		}},
 	}
 	for caseName, limitCase := range limitCases {
 		t.Run(caseName, func(t *testing.T) {
@@ -390,6 +393,7 @@ func TestStartWithInvalidSettingsFails(t *testing.T) {
 		"OTP_REQUESTS_PER_IP":      "0",
 		"OTP_REQUESTS_TOTAL":       "-1",
 		"OTP_VERIFICATIONS_PER_IP": "0",
+		"TOKEN_REFRESHES_PER_IP":   "0",
 	} {
 		appOptions := bootstrap.Options()
 		appOptions.Env = config.NewEnv(map[string]string{"APP_ENV": "testing", variableName: variableValue})

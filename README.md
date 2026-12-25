@@ -69,7 +69,7 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 
 ### Release image
 
-`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
 
 ## Modules
 
@@ -114,6 +114,8 @@ docker compose run --rm --no-deps migrate go run . access-token:key >> .env
 ```
 
 For servers, print one with `APP_ENV=local go run . access-token:key`, use a different key in every environment, and keep it in the platform's secret store. [ADR 0003](docs/adr/0003-access-token-format.md) explains the format and how to replace a key.
+
+A session lasts 30 days after its last refresh. A refresh token works once; using it again ends the session and logs the warning `refresh token used again, session ended`. A small `seconds_since_first_use` there means that the app probably never got the answer to its last refresh.
 
 ## Sign-in codes
 
