@@ -40,6 +40,8 @@ tags:
     description: Provinces and wards of Vietnam, as they are since the reform of July 2025. There are no districts (ADR 0006).
   - name: catalog
     description: Services on offer, their options and add-ons, and the price calculation. Staff endpoints to change them come later.
+  - name: customer
+    description: Saved addresses of the signed-in person, to choose from when booking.
 paths:
   /v1/health:
     get:
@@ -422,6 +424,266 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/AccountDisabled'
+  /v1/me/addresses:
+    get:
+      operationId: listMyAddresses
+      tags:
+        - customer
+      summary: List my addresses
+      description: The saved addresses of the signed-in person, newest first.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of addresses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressList'
+              example:
+                items:
+                  - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+                    name: Nhà riêng
+                    contact_name: Nguyễn Văn An
+                    contact_phone_number: '+84901234567'
+                    province_code: '79'
+                    province_name: Thành phố Hồ Chí Minh
+                    ward_code: '26740'
+                    ward_name: Phường Sài Gòn
+                    street: 12 Nguyễn Huệ
+                    note: Cổng sau, tầng 3
+                    latitude: 10.774
+                    longitude: 106.7038
+                    property_type_id: apartment
+                    created_at: '2026-12-25T08:30:00Z'
+                next_cursor: null
+                has_more: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+    post:
+      operationId: createMyAddress
+      tags:
+        - customer
+      summary: Add an address
+      description: |
+        Saves an address for the signed-in person, at most 20. Rules that a schema cannot check are
+        `422 validation_failed`; `errors[].code` says why:
+
+        | `field` | `code` | Reason |
+        |---|---|---|
+        | `province_code` | `unknown` | no province has this code |
+        | `ward_code` | `not_in_province` | unknown, or a ward of another province |
+        | `property_type_id` | `unknown` | no property type has this id |
+        | `latitude` | `outside_vietnam` | the point is not in Vietnam |
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressCreate'
+            example:
+              name: Nhà riêng
+              contact_name: Nguyễn Văn An
+              contact_phone_number: '+84901234567'
+              province_code: '79'
+              ward_code: '26740'
+              street: 12 Nguyễn Huệ
+              note: Cổng sau, tầng 3
+              latitude: 10.774
+              longitude: 106.7038
+              property_type_id: apartment
+      responses:
+        '201':
+          description: The saved address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+                name: Nhà riêng
+                contact_name: Nguyễn Văn An
+                contact_phone_number: '+84901234567'
+                province_code: '79'
+                province_name: Thành phố Hồ Chí Minh
+                ward_code: '26740'
+                ward_name: Phường Sài Gòn
+                street: 12 Nguyễn Huệ
+                note: Cổng sau, tầng 3
+                latitude: 10.774
+                longitude: 106.7038
+                property_type_id: apartment
+                created_at: '2026-12-25T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '409':
+          description: Too many addresses
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              example:
+                type: /problems/too_many_addresses
+                title: Too many addresses
+                status: 409
+                code: too_many_addresses
+                detail: You can save up to 20 addresses. Delete one first
+        '422':
+          description: Some fields break a rule
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              example:
+                type: /problems/validation_failed
+                title: Some fields are invalid
+                status: 422
+                code: validation_failed
+                detail: Choose a ward of this province
+                errors:
+                  - field: ward_code
+                    code: not_in_province
+                    message: Choose a ward of this province
+  /v1/me/addresses/{address_id}:
+    parameters:
+      - name: address_id
+        in: path
+        required: true
+        description: Id of the address. One of somebody else is `404`, like one that does not exist.
+        schema:
+          $ref: '#/components/schemas/ResourceId'
+    get:
+      operationId: getMyAddress
+      tags:
+        - customer
+      summary: Read one of my addresses
+      description: One saved address of the signed-in person.
+      responses:
+        '200':
+          description: The address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+                name: Nhà riêng
+                contact_name: Nguyễn Văn An
+                contact_phone_number: '+84901234567'
+                province_code: '79'
+                province_name: Thành phố Hồ Chí Minh
+                ward_code: '26740'
+                ward_name: Phường Sài Gòn
+                street: 12 Nguyễn Huệ
+                note: Cổng sau, tầng 3
+                latitude: 10.774
+                longitude: 106.7038
+                property_type_id: apartment
+                created_at: '2026-12-25T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateMyAddress
+      tags:
+        - customer
+      summary: Change one of my addresses
+      description: |
+        Changes only the fields that are sent. To move an address to another province, send
+        `province_code` together with a `ward_code` of that province. Bookings made with this address
+        do not change. Rules that a schema cannot check are `422 validation_failed`:
+
+        | `field` | `code` | Reason |
+        |---|---|---|
+        | `province_code` | `unknown` | no province has this code |
+        | `ward_code` | `not_in_province` | unknown, or a ward of another province |
+        | `property_type_id` | `unknown` | no property type has this id |
+        | `latitude` | `outside_vietnam` | the point is not in Vietnam |
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressUpdate'
+            example:
+              note: Bấm chuông số 3
+      responses:
+        '200':
+          description: The address after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+                name: Nhà riêng
+                contact_name: Nguyễn Văn An
+                contact_phone_number: '+84901234567'
+                province_code: '79'
+                province_name: Thành phố Hồ Chí Minh
+                ward_code: '26740'
+                ward_name: Phường Sài Gòn
+                street: 12 Nguyễn Huệ
+                note: Bấm chuông số 3
+                latitude: 10.774
+                longitude: 106.7038
+                property_type_id: apartment
+                created_at: '2026-12-25T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Some fields break a rule
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              example:
+                type: /problems/validation_failed
+                title: Some fields are invalid
+                status: 422
+                code: validation_failed
+                detail: Choose a ward of this province
+                errors:
+                  - field: ward_code
+                    code: not_in_province
+                    message: Choose a ward of this province
+    delete:
+      operationId: deleteMyAddress
+      tags:
+        - customer
+      summary: Delete one of my addresses
+      description: Deletes the address. Bookings made with it do not change.
+      responses:
+        '204':
+          description: The address is deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/provinces:
     get:
       operationId: listProvinces
@@ -1369,6 +1631,304 @@ components:
       examples:
         - display_name: Nguyễn Văn An
           language: en
+    Address:
+      title: Address
+      description: |
+        A saved place where work can be done. A booking keeps its own copy, so changing or deleting
+        an address never changes a booking.
+      type: object
+      required:
+        - id
+        - name
+        - contact_name
+        - contact_phone_number
+        - province_code
+        - province_name
+        - ward_code
+        - ward_name
+        - street
+        - note
+        - latitude
+        - longitude
+        - property_type_id
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/ResourceId'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: What the customer calls this place.
+          examples:
+            - Nhà riêng
+        contact_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Person to ask for at the address. It can be somebody other than the customer.
+          examples:
+            - Nguyễn Văn An
+        contact_phone_number:
+          description: Phone number of that person.
+          $ref: '#/components/schemas/PhoneNumber'
+        province_code:
+          $ref: '#/components/schemas/ProvinceCode'
+        province_name:
+          type: string
+          description: Official name of the province, from the API.
+          examples:
+            - Thành phố Hồ Chí Minh
+        ward_code:
+          $ref: '#/components/schemas/WardCode'
+        ward_name:
+          type: string
+          description: Official name of the ward, from the API.
+          examples:
+            - Phường Sài Gòn
+        street:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: House number and street, without ward and province.
+          examples:
+            - 12 Nguyễn Huệ
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+          description: Helps the partner to find the place, such as a gate, a floor or a landmark; `null` for none.
+          examples:
+            - Cổng sau, tầng 3
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 10.774
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 106.7038
+        property_type_id:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Kind of place, one of the property types of the services (`PropertyType`). Apps use it to suggest an option; `null` when not given.
+          examples:
+            - apartment
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+      examples:
+        - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+          name: Nhà riêng
+          contact_name: Nguyễn Văn An
+          contact_phone_number: '+84901234567'
+          province_code: '79'
+          province_name: Thành phố Hồ Chí Minh
+          ward_code: '26740'
+          ward_name: Phường Sài Gòn
+          street: 12 Nguyễn Huệ
+          note: Cổng sau, tầng 3
+          latitude: 10.774
+          longitude: 106.7038
+          property_type_id: apartment
+          created_at: '2026-12-25T08:30:00Z'
+    AddressList:
+      title: AddressList
+      description: One page of addresses.
+      allOf:
+        - $ref: '#/components/schemas/ListPage'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Address'
+      examples:
+        - items: []
+          next_cursor: null
+          has_more: false
+    AddressCreate:
+      title: AddressCreate
+      description: |
+        A new address. It has codes only: the names of the province and ward come from the API.
+        Spaces around texts are removed, and a text of only spaces counts as empty.
+      type: object
+      required:
+        - name
+        - contact_name
+        - contact_phone_number
+        - province_code
+        - ward_code
+        - street
+        - latitude
+        - longitude
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: What the customer calls this place.
+          examples:
+            - Nhà riêng
+        contact_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Person to ask for at the address. It can be somebody other than the customer.
+          examples:
+            - Nguyễn Văn An
+        contact_phone_number:
+          description: Phone number of that person.
+          $ref: '#/components/schemas/PhoneNumber'
+        province_code:
+          $ref: '#/components/schemas/ProvinceCode'
+        ward_code:
+          $ref: '#/components/schemas/WardCode'
+        street:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: House number and street, without ward and province.
+          examples:
+            - 12 Nguyễn Huệ
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+          description: Helps the partner to find the place, such as a gate, a floor or a landmark; `null` for none.
+          examples:
+            - Cổng sau, tầng 3
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 10.774
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 106.7038
+        property_type_id:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Kind of place, one of the property types of the services (`PropertyType`). Apps use it to suggest an option; `null` when not given.
+          examples:
+            - apartment
+      examples:
+        - name: Nhà riêng
+          contact_name: Nguyễn Văn An
+          contact_phone_number: '+84901234567'
+          province_code: '79'
+          ward_code: '26740'
+          street: 12 Nguyễn Huệ
+          note: Cổng sau, tầng 3
+          latitude: 10.774
+          longitude: 106.7038
+          property_type_id: apartment
+    AddressUpdate:
+      title: AddressUpdate
+      description: |
+        Fields to change. Fields left out keep their value; `null` clears `note` and
+        `property_type_id`. A new province needs a ward of it, and the map point is sent whole.
+      type: object
+      minProperties: 1
+      dependentRequired:
+        province_code:
+          - ward_code
+        latitude:
+          - longitude
+        longitude:
+          - latitude
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: What the customer calls this place.
+          examples:
+            - Nhà riêng
+        contact_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Person to ask for at the address. It can be somebody other than the customer.
+          examples:
+            - Nguyễn Văn An
+        contact_phone_number:
+          description: Phone number of that person.
+          $ref: '#/components/schemas/PhoneNumber'
+        province_code:
+          $ref: '#/components/schemas/ProvinceCode'
+        ward_code:
+          $ref: '#/components/schemas/WardCode'
+        street:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: House number and street, without ward and province.
+          examples:
+            - 12 Nguyễn Huệ
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+          description: Helps the partner to find the place, such as a gate, a floor or a landmark; `null` for none.
+          examples:
+            - Cổng sau, tầng 3
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 10.774
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 106.7038
+        property_type_id:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Kind of place, one of the property types of the services (`PropertyType`). Apps use it to suggest an option; `null` when not given.
+          examples:
+            - apartment
+      examples:
+        - note: Bấm chuông số 3
     Province:
       title: Province
       description: A province or centrally run city, the first of the two administrative levels.
