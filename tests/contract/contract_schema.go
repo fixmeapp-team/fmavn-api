@@ -78,9 +78,7 @@ func ListPublicOperations(t testing.TB) []string {
 	t.Helper()
 
 	var contractDocument struct {
-		Paths map[string]map[string]struct {
-			Security *[]any `yaml:"security"`
-		} `yaml:"paths"`
+		Paths map[string]map[string]yaml.Node `yaml:"paths"`
 	}
 	if yamlError := yaml.Unmarshal(contractYaml, &contractDocument); yamlError != nil {
 		t.Fatal(yamlError)
@@ -88,7 +86,17 @@ func ListPublicOperations(t testing.TB) []string {
 
 	var publicOperations []string
 	for contractPath, operationMap := range contractDocument.Paths {
-		for httpMethod, pathOperation := range operationMap {
+		for httpMethod, operationNode := range operationMap {
+			// Next to its methods, a path can have a list of shared parameters.
+			if operationNode.Kind != yaml.MappingNode {
+				continue
+			}
+			var pathOperation struct {
+				Security *[]any `yaml:"security"`
+			}
+			if yamlError := operationNode.Decode(&pathOperation); yamlError != nil {
+				t.Fatal(yamlError)
+			}
 			if pathOperation.Security != nil && len(*pathOperation.Security) == 0 {
 				publicOperations = append(publicOperations, strings.ToUpper(httpMethod)+" "+contractPath)
 			}

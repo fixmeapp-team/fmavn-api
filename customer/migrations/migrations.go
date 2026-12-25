@@ -4,4 +4,6 @@ package migrations
 
 import "go.laravel.com/db"
 
-var All = []db.Migration{}
+var All = []db.Migration{
+	{Name: "2026_12_25_200000_create_addresses_table", Run: createAddressesTable},
+}

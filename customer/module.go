@@ -12,6 +12,7 @@ type CustomerModule struct{}
 
 func (CustomerModule) Register(appRegistrar *laravel.Registrar) error {
 	appRegistrar.API(registerRoutes)
+	appRegistrar.Listeners(laravel.ListenAtDispatch(removeAddresses))
 	appRegistrar.Migrations(migrations.All...)
 
 	return nil

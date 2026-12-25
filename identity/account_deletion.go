@@ -22,10 +22,25 @@ const (
 	PERSONAL_DATA_DEADLINE = 30 * 24 * time.Hour
 )
 
-// AccountDeleted is dispatched after a person deleted their account, so other
-// modules can react.
+// AccountDeleted is dispatched when a person deletes their account, so other
+// modules can react. Listen with laravel.ListenAtDispatch: the changes then
+// belong to the same transaction, and none can be forgotten.
 type AccountDeleted struct {
 	AccountId uuid.UUID
+}
+
+// LockActiveAccount makes other calls for the same account wait until the
+// transaction ends, and refuses a deleted account. Call it first when a
+// transaction saves something for an account, so that nothing is saved after
+// the listeners of AccountDeleted ran, and limits per account hold for requests
+// that arrive together.
+func LockActiveAccount(txContext context.Context, accountId uuid.UUID) error {
+	_, err := db.SelectOne[uuid.UUID](txContext, "select id from identity.accounts where id = ? and deleted_at is null for no key update", accountId)
+	if db.IsNotFound(err) {
+		return errUnauthenticated
+	}
+
+	return err
 }
 
 // deleteAccount ends all access at once. The personal data goes later, with

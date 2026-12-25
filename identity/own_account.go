@@ -3,9 +3,7 @@ package identity
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
-	"unicode"
 	"uuid"
 
 	"go.laravel.com/date"
@@ -16,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/support/apiproblems"
+	"app/support/textrules"
 	"app/system"
 )
 
@@ -52,34 +51,12 @@ type accountUpdateBody struct {
 
 func (updateBody *accountUpdateBody) Rules() validation.Rules {
 	return validation.For(updateBody,
-		rule.Field(&updateBody.DisplayName, readableText{}, rule.Max(100)),
-		rule.Field(&updateBody.Email, readableText{}, rule.Email, rule.Max(254)),
+		rule.Field(&updateBody.DisplayName, textrules.ReadableText{}, rule.Max(100)),
+		rule.Field(&updateBody.Email, textrules.ReadableText{}, rule.Email, rule.Max(254)),
 		rule.Field(&updateBody.Language, rule.Required, rule.In(system.ListSupportedLanguages()...)),
-		rule.Field(&updateBody.Gender, readableText{}, rule.In("female", "male", "other")),
+		rule.Field(&updateBody.Gender, textrules.ReadableText{}, rule.In("female", "male", "other")),
 		rule.Field(&updateBody.BirthOn, rule.Func(refuseFutureBirth)),
 	)
-}
-
-// readableText refuses empty text, which the other rules skip, and control
-// characters, which PostgreSQL or an app may not be able to show.
-type readableText struct{}
-
-// Implicit makes the framework run this rule on empty values too.
-func (readableText) Implicit() bool { return true }
-
-func (readableText) Validate(ctx context.Context, checkedField validation.Field) error {
-	if checkedField.Value == nil {
-		return nil
-	}
-	fieldText := checkedField.String()
-	if strings.TrimSpace(fieldText) == "" {
-		return checkedField.Fail("The :attribute must not be empty. Send null to clear it.")
-	}
-	if strings.ContainsFunc(fieldText, unicode.IsControl) {
-		return checkedField.Fail("The :attribute has characters that are not allowed.")
-	}
-
-	return nil
 }
 
 func refuseFutureBirth(ctx context.Context, checkedField validation.Field) error {

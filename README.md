@@ -146,6 +146,8 @@ The limits per phone number come from the contract. The limits per IP address an
 
 `GET /v1/provinces` and `GET /v1/provinces/{province_code}/wards` serve the list in [`geo/data`](geo/data/README.md), which says where it comes from and how to update it. `geo:load` writes it to the database: it adds and corrects units, never deletes one, and can run again at any time.
 
+Other modules save codes only. They check them with `geo.FindUnknownProvinces` and `geo.IsWardInProvince`, and read the names with `geo.FindWardNames`.
+
 Lists that anyone can read allow 600 requests per minute from one IP address, all lists together (`support/requestlimits`).
 
 ## Service catalog
@@ -160,6 +162,12 @@ A new database has no services. For development, load a few invented ones; the c
 go run . catalog:load-examples                                   # native
 docker compose run --rm migrate go run . catalog:load-examples   # Docker
 ```
+
+## Customer addresses
+
+`/v1/me/addresses` holds the places a person saved, at most 20 (`customer.MAXIMUM_ADDRESSES`). Every query starts from the account, so an address of somebody else is `404`. Other modules read one with `customer.FindAddress` and keep their own copy. Deleting the account deletes its addresses in the same transaction.
+
+The map point is checked roughly (`geo.IsPointInVietnam`): swapped and faraway points are refused, places just across the border are not.
 
 ## Error responses
 
