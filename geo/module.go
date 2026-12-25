@@ -12,6 +12,7 @@ type GeoModule struct{}
 
 func (GeoModule) Register(appRegistrar *laravel.Registrar) error {
 	appRegistrar.API(registerRoutes)
+	appRegistrar.Commands(loadUnits{})
 	appRegistrar.Migrations(migrations.All...)
 
 	return nil

@@ -108,6 +108,7 @@ jobs:
         run: |
           timeout 60 make up
           curl --fail --silent --show-error http://localhost:8080/v1/health
+          curl --fail --silent --show-error http://localhost:8080/v1/provinces | grep --quiet 'An Giang'
 
       - name: Start again from empty volumes
         run: |
