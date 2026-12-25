@@ -71,21 +71,31 @@ func CalculatePrice(ctx context.Context, serviceId string, priceChoice PriceChoi
 	if !slices.Contains(chosenService.ProvinceCodes.V, priceChoice.ProvinceCode) {
 		priceRefusal.addProblem("province_code", NOT_OFFERED)
 	}
+	var chosenOption *storedOption
+	if optionIndex >= 0 {
+		chosenOption = &visibleOptions[optionIndex]
+	}
 	localStart := priceChoice.ScheduledAt.In(vietnamZone)
+	workMinutes := countWorkMinutes(chosenOption, priceChoice.AddOns, visibleAddOns)
+	isWithin, err := isWithinHours(chosenService, localStart, workMinutes)
+	if err != nil {
+		return ServicePrice{}, err
+	}
 	if refusalCode := checkStart(chosenService, localStart, date.Now(ctx).In(vietnamZone)); refusalCode != "" {
 		priceRefusal.addProblem("scheduled_at", refusalCode)
+	} else if !isWithin {
+		priceRefusal.addProblem("scheduled_at", OUTSIDE_HOURS, chosenService.EarliestStartTime, chosenService.LatestEndTime)
 	}
 	if len(priceRefusal.foundProblems) > 0 {
 		return ServicePrice{}, &priceRefusal
 	}
 
-	chosenOption := visibleOptions[optionIndex]
-	fittingSurcharges, err := listFittingSurcharges(ctx, serviceId, chosenOption, localStart)
+	fittingSurcharges, err := listFittingSurcharges(ctx, serviceId, *chosenOption, localStart)
 	if err != nil {
 		return ServicePrice{}, err
 	}
 
-	return addUpPrice(chosenOption, priceChoice.AddOns, chosenAddOns, fittingSurcharges), nil
+	return addUpPrice(*chosenOption, priceChoice.AddOns, chosenAddOns, fittingSurcharges), nil
 }
 
 // checkAddOns returns the chosen add-ons in the order of the choices.
@@ -111,7 +121,7 @@ func checkAddOns(addOnChoices []AddOnChoice, visibleAddOns []storedAddOn, priceR
 	return chosenAddOns
 }
 
-// checkStart returns why a job cannot start at this time, or nothing.
+// checkStart returns why a job cannot start on this day or so soon, or nothing.
 func checkStart(chosenService storedService, localStart time.Time, localNow time.Time) string {
 	if localStart.Before(localNow.Add(time.Duration(chosenService.MinimumNoticeMinutes) * time.Minute)) {
 		return TOO_EARLY

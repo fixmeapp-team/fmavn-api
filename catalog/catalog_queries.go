@@ -12,11 +12,13 @@ import (
 
 var serviceIdPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,49}$`)
 
-// queryVisibleServices reads arrays as JSON, which the models can hold.
+// queryVisibleServices reads arrays as JSON, which the models can hold, and
+// times of day as the contract shows them.
 func queryVisibleServices() *db.Query {
 	return db.Table("catalog.services").
 		Select("id", "name", "description", "icon_url", "image_url", "minimum_notice_minutes", "maximum_days_ahead", "sort_order").
 		SelectRaw("to_json(province_codes) as province_codes, to_json(week_days) as week_days").
+		SelectRaw("to_char(earliest_start_time, 'HH24:MI') as earliest_start_time, to_char(latest_end_time, 'HH24:MI') as latest_end_time").
 		WhereEq("is_visible", true)
 }
 

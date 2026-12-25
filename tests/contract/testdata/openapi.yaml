@@ -42,6 +42,8 @@ tags:
     description: Services on offer, their options and add-ons, and the price calculation. Staff endpoints to change them come later.
   - name: customer
     description: Saved addresses of the signed-in person, to choose from when booking.
+  - name: booking
+    description: Booked jobs. For now a customer can book, look and cancel; the partner side comes later.
 paths:
   /v1/health:
     get:
@@ -684,6 +686,546 @@ paths:
           $ref: '#/components/responses/AccountDisabled'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/bookings:
+    get:
+      operationId: listBookings
+      tags:
+        - booking
+      summary: List my bookings
+      description: The bookings of the signed-in customer, newest first. A booking of somebody else never shows.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: filter[status]
+          in: query
+          description: Only bookings with one of these statuses, separated by commas. An unknown status is `400 bad_request`.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            items:
+              $ref: '#/components/schemas/BookingStatus'
+          example:
+            - new
+            - assigned
+      responses:
+        '200':
+          description: One page of bookings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+              example:
+                items:
+                  - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e80
+                    code: FMA-2612-0042
+                    status: new
+                    service_id: cleaning
+                    service_name:
+                      vi: Dọn dẹp nhà
+                      en: House cleaning
+                    option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                    option_name:
+                      vi: 2 giờ
+                      en: 2 hours
+                    scheduled_at: '2026-12-26T11:30:00Z'
+                    working_minutes: 240
+                    address:
+                      contact_name: Nguyễn Văn An
+                      contact_phone_number: '+84901234567'
+                      province_code: '79'
+                      province_name: Thành phố Hồ Chí Minh
+                      ward_code: '26740'
+                      ward_name: Phường Sài Gòn
+                      street: 12 Nguyễn Huệ
+                      note: Cổng sau, tầng 3
+                      latitude: 10.774
+                      longitude: 106.7038
+                    note: Nhà có nuôi mèo
+                    payment_method: cash
+                    lines:
+                      - type: option
+                        name:
+                          vi: 2 giờ
+                          en: 2 hours
+                        quantity: 1
+                        currency: VND
+                        unit_price: 200000
+                        amount: 200000
+                      - type: add_on
+                        name:
+                          vi: Ủi đồ
+                          en: Ironing
+                        quantity: 2
+                        currency: VND
+                        unit_price: 50000
+                        amount: 100000
+                      - type: surcharge
+                        name:
+                          vi: Phụ phí buổi tối
+                          en: Evening surcharge
+                        quantity: 1
+                        currency: VND
+                        unit_price: 20000
+                        amount: 20000
+                    currency: VND
+                    total: 320000
+                    canceled_at: null
+                    canceled_by: null
+                    cancel_reason: null
+                    created_at: '2026-12-25T08:30:00Z'
+                next_cursor: null
+                has_more: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+    post:
+      operationId: createBooking
+      tags:
+        - booking
+      summary: Book a service
+      description: |
+        Creates a booking with the status `new`.
+
+        **Price.** The API calculates it as `POST /v1/services/{service_id}/price` does, for the
+        province of the address. The app sends the total the customer agreed to as
+        `expected_total`. When the price is different now, nothing is booked and the answer is
+        `409 price_changed` with the new `price`: show it, and book again only when the customer
+        agrees.
+
+        **Booking once.** The app makes one `Idempotency-Key` for each time the customer presses
+        "Book", and keeps it until an answer arrives. No answer, a timeout or a `5xx`? Send the same
+        request with the same key again: when the first one did arrive, the answer is that booking,
+        as `201`, and there is no second one. After any `4xx` nothing is booked, and the key can be
+        used again. Keys belong to the account and are kept for 24 hours.
+
+        Choices that cannot be booked are `422 validation_failed`. `errors[].code` says why. All
+        codes of the price calculation, and:
+
+        | `field` | `code` | Reason |
+        |---|---|---|
+        | `service_id` | `not_available` | unknown or hidden |
+        | `address_id` | `not_available` | not one of the customer's addresses |
+        | `address_id` | `not_offered` | the service is not offered in the province of the address |
+        | `payment_method` | `not_available` | cannot be used yet |
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Made by the app, a UUID is best. The same key with the same request returns the first booking.
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_-]+$
+          example: 3f1c9a52-6b7e-4f0e-9d0a-2c7b8e1f4a60
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCreate'
+            example:
+              service_id: cleaning
+              option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+              add_ons:
+                - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+                  quantity: 2
+              address_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+              scheduled_at: '2026-12-26T11:30:00Z'
+              note: Nhà có nuôi mèo
+              payment_method: cash
+              expected_total: 320000
+              currency: VND
+      responses:
+        '201':
+          description: The booking, new or from the first request with this key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e80
+                code: FMA-2612-0042
+                status: new
+                service_id: cleaning
+                service_name:
+                  vi: Dọn dẹp nhà
+                  en: House cleaning
+                option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                option_name:
+                  vi: 2 giờ
+                  en: 2 hours
+                scheduled_at: '2026-12-26T11:30:00Z'
+                working_minutes: 240
+                address:
+                  contact_name: Nguyễn Văn An
+                  contact_phone_number: '+84901234567'
+                  province_code: '79'
+                  province_name: Thành phố Hồ Chí Minh
+                  ward_code: '26740'
+                  ward_name: Phường Sài Gòn
+                  street: 12 Nguyễn Huệ
+                  note: Cổng sau, tầng 3
+                  latitude: 10.774
+                  longitude: 106.7038
+                note: Nhà có nuôi mèo
+                payment_method: cash
+                lines:
+                  - type: option
+                    name:
+                      vi: 2 giờ
+                      en: 2 hours
+                    quantity: 1
+                    currency: VND
+                    unit_price: 200000
+                    amount: 200000
+                  - type: add_on
+                    name:
+                      vi: Ủi đồ
+                      en: Ironing
+                    quantity: 2
+                    currency: VND
+                    unit_price: 50000
+                    amount: 100000
+                  - type: surcharge
+                    name:
+                      vi: Phụ phí buổi tối
+                      en: Evening surcharge
+                    quantity: 1
+                    currency: VND
+                    unit_price: 20000
+                    amount: 20000
+                currency: VND
+                total: 320000
+                canceled_at: null
+                canceled_by: null
+                cancel_reason: null
+                created_at: '2026-12-25T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '409':
+          description: Not possible now
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BookingConflict'
+              examples:
+                price_changed:
+                  summary: The price is different now
+                  value:
+                    type: /problems/price_changed
+                    title: Price changed
+                    status: 409
+                    code: price_changed
+                    detail: The price is now 330,000 ₫
+                    price:
+                      lines:
+                        - type: option
+                          name:
+                            vi: 2 giờ
+                            en: 2 hours
+                          quantity: 1
+                          currency: VND
+                          unit_price: 200000
+                          amount: 200000
+                        - type: add_on
+                          name:
+                            vi: Ủi đồ
+                            en: Ironing
+                          quantity: 2
+                          currency: VND
+                          unit_price: 50000
+                          amount: 100000
+                        - type: surcharge
+                          name:
+                            vi: Phụ phí buổi tối
+                            en: Evening surcharge
+                          quantity: 1
+                          currency: VND
+                          unit_price: 30000
+                          amount: 30000
+                      working_minutes: 240
+                      currency: VND
+                      total: 330000
+                too_many_open_bookings:
+                  summary: 10 bookings are open already
+                  value:
+                    type: /problems/too_many_open_bookings
+                    title: Too many open bookings
+                    status: 409
+                    code: too_many_open_bookings
+                    detail: You can have up to 10 open bookings
+                idempotency_key_reused:
+                  summary: The key was used for another booking
+                  value:
+                    type: /problems/idempotency_key_reused
+                    title: Key already used
+                    status: 409
+                    code: idempotency_key_reused
+                    detail: This key belongs to another request. Make a new one
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/bookings/{booking_id}:
+    parameters:
+      - name: booking_id
+        in: path
+        required: true
+        description: Id of the booking. One of somebody else is `404`, like one that does not exist.
+        schema:
+          $ref: '#/components/schemas/ResourceId'
+    get:
+      operationId: getBooking
+      tags:
+        - booking
+      summary: Read a booking
+      description: One booking of the signed-in customer.
+      responses:
+        '200':
+          description: The booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              examples:
+                open:
+                  summary: Waiting for a partner
+                  value:
+                    id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e80
+                    code: FMA-2612-0042
+                    status: new
+                    service_id: cleaning
+                    service_name:
+                      vi: Dọn dẹp nhà
+                      en: House cleaning
+                    option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                    option_name:
+                      vi: 2 giờ
+                      en: 2 hours
+                    scheduled_at: '2026-12-26T11:30:00Z'
+                    working_minutes: 240
+                    address:
+                      contact_name: Nguyễn Văn An
+                      contact_phone_number: '+84901234567'
+                      province_code: '79'
+                      province_name: Thành phố Hồ Chí Minh
+                      ward_code: '26740'
+                      ward_name: Phường Sài Gòn
+                      street: 12 Nguyễn Huệ
+                      note: Cổng sau, tầng 3
+                      latitude: 10.774
+                      longitude: 106.7038
+                    note: Nhà có nuôi mèo
+                    payment_method: cash
+                    lines:
+                      - type: option
+                        name:
+                          vi: 2 giờ
+                          en: 2 hours
+                        quantity: 1
+                        currency: VND
+                        unit_price: 200000
+                        amount: 200000
+                      - type: add_on
+                        name:
+                          vi: Ủi đồ
+                          en: Ironing
+                        quantity: 2
+                        currency: VND
+                        unit_price: 50000
+                        amount: 100000
+                      - type: surcharge
+                        name:
+                          vi: Phụ phí buổi tối
+                          en: Evening surcharge
+                        quantity: 1
+                        currency: VND
+                        unit_price: 20000
+                        amount: 20000
+                    currency: VND
+                    total: 320000
+                    canceled_at: null
+                    canceled_by: null
+                    cancel_reason: null
+                    created_at: '2026-12-25T08:30:00Z'
+                no_partner:
+                  summary: Canceled because no partner was found
+                  value:
+                    id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e80
+                    code: FMA-2612-0042
+                    status: canceled
+                    service_id: cleaning
+                    service_name:
+                      vi: Dọn dẹp nhà
+                      en: House cleaning
+                    option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                    option_name:
+                      vi: 2 giờ
+                      en: 2 hours
+                    scheduled_at: '2026-12-26T11:30:00Z'
+                    working_minutes: 240
+                    address:
+                      contact_name: Nguyễn Văn An
+                      contact_phone_number: '+84901234567'
+                      province_code: '79'
+                      province_name: Thành phố Hồ Chí Minh
+                      ward_code: '26740'
+                      ward_name: Phường Sài Gòn
+                      street: 12 Nguyễn Huệ
+                      note: Cổng sau, tầng 3
+                      latitude: 10.774
+                      longitude: 106.7038
+                    note: Nhà có nuôi mèo
+                    payment_method: cash
+                    lines:
+                      - type: option
+                        name:
+                          vi: 2 giờ
+                          en: 2 hours
+                        quantity: 1
+                        currency: VND
+                        unit_price: 200000
+                        amount: 200000
+                      - type: add_on
+                        name:
+                          vi: Ủi đồ
+                          en: Ironing
+                        quantity: 2
+                        currency: VND
+                        unit_price: 50000
+                        amount: 100000
+                      - type: surcharge
+                        name:
+                          vi: Phụ phí buổi tối
+                          en: Evening surcharge
+                        quantity: 1
+                        currency: VND
+                        unit_price: 20000
+                        amount: 20000
+                    currency: VND
+                    total: 320000
+                    canceled_at: '2026-12-26T11:30:20Z'
+                    canceled_by: system
+                    cancel_reason: Không tìm được đối tác trước giờ bắt đầu
+                    created_at: '2026-12-25T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/bookings/{booking_id}/cancel:
+    parameters:
+      - name: booking_id
+        in: path
+        required: true
+        description: Id of the booking. One of somebody else is `404`, like one that does not exist.
+        schema:
+          $ref: '#/components/schemas/ResourceId'
+    post:
+      operationId: cancelBooking
+      tags:
+        - booking
+      summary: Cancel a booking
+      description: |
+        The customer can cancel while the status is `new`. Any other status is `409 invalid_state`,
+        also when a partner took the job a moment earlier: read the booking again and show it.
+
+        The system cancels a booking by itself when no partner was found by `scheduled_at`, usually
+        within a minute, and when the customer deletes their account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingCancel'
+            example:
+              reason: Tôi bận việc đột xuất
+      responses:
+        '200':
+          description: The canceled booking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e80
+                code: FMA-2612-0042
+                status: canceled
+                service_id: cleaning
+                service_name:
+                  vi: Dọn dẹp nhà
+                  en: House cleaning
+                option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                option_name:
+                  vi: 2 giờ
+                  en: 2 hours
+                scheduled_at: '2026-12-26T11:30:00Z'
+                working_minutes: 240
+                address:
+                  contact_name: Nguyễn Văn An
+                  contact_phone_number: '+84901234567'
+                  province_code: '79'
+                  province_name: Thành phố Hồ Chí Minh
+                  ward_code: '26740'
+                  ward_name: Phường Sài Gòn
+                  street: 12 Nguyễn Huệ
+                  note: Cổng sau, tầng 3
+                  latitude: 10.774
+                  longitude: 106.7038
+                note: Nhà có nuôi mèo
+                payment_method: cash
+                lines:
+                  - type: option
+                    name:
+                      vi: 2 giờ
+                      en: 2 hours
+                    quantity: 1
+                    currency: VND
+                    unit_price: 200000
+                    amount: 200000
+                  - type: add_on
+                    name:
+                      vi: Ủi đồ
+                      en: Ironing
+                    quantity: 2
+                    currency: VND
+                    unit_price: 50000
+                    amount: 100000
+                  - type: surcharge
+                    name:
+                      vi: Phụ phí buổi tối
+                      en: Evening surcharge
+                    quantity: 1
+                    currency: VND
+                    unit_price: 20000
+                    amount: 20000
+                currency: VND
+                total: 320000
+                canceled_at: '2026-12-25T09:10:00Z'
+                canceled_by: customer
+                cancel_reason: Tôi bận việc đột xuất
+                created_at: '2026-12-25T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/provinces:
     get:
       operationId: listProvinces
@@ -819,6 +1361,8 @@ paths:
                       - sunday
                     minimum_notice_minutes: 120
                     maximum_days_ahead: 7
+                    earliest_start_time: '07:00'
+                    latest_end_time: '22:00'
                 next_cursor: null
                 has_more: false
         '400':
@@ -870,6 +1414,8 @@ paths:
                       - sunday
                     minimum_notice_minutes: 120
                     maximum_days_ahead: 7
+                    earliest_start_time: '07:00'
+                    latest_end_time: '22:00'
                     property_types:
                       - id: apartment
                         name:
@@ -919,6 +1465,8 @@ paths:
                       - saturday
                     minimum_notice_minutes: 60
                     maximum_days_ahead: null
+                    earliest_start_time: '07:00'
+                    latest_end_time: '22:00'
                     property_types: []
                     options:
                       - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e61
@@ -967,6 +1515,7 @@ paths:
         | `scheduled_at` | `too_early` | in the past, or sooner than `minimum_notice_minutes` |
         | `scheduled_at` | `too_late` | later than `maximum_days_ahead` |
         | `scheduled_at` | `closed_day` | not on one of the `week_days` |
+        | `scheduled_at` | `outside_working_hours` | starts before `earliest_start_time`, or ends after `latest_end_time` |
       security: []
       parameters:
         - name: service_id
@@ -1929,6 +2478,547 @@ components:
             - apartment
       examples:
         - note: Bấm chuông số 3
+    BookingStatus:
+      title: BookingStatus
+      description: |
+        Where a booking stands. More values may be added, so clients show a neutral state for one
+        they do not know.
+
+        | Status | Meaning | Next |
+        |---|---|---|
+        | `new` | booked, no partner yet | `assigned`, `canceled` |
+        | `assigned` | a partner took the job | `in_progress`, `new`, `canceled` |
+        | `in_progress` | the partner started the work | `confirming` |
+        | `confirming` | the partner is done, the customer confirms | `completed` |
+        | `completed` | finished | none |
+        | `canceled` | will not happen | none |
+
+        For now the API only gives `new` and `canceled`. The endpoints for the other changes come
+        with the partner side, and may still add steps between these statuses.
+      type: string
+      enum:
+        - new
+        - assigned
+        - in_progress
+        - confirming
+        - completed
+        - canceled
+      examples:
+        - new
+    ServiceId:
+      title: ServiceId
+      description: Key of a service. A readable word that never changes, so it can stand in links (`api-naming.md` section 3).
+      type: string
+      maxLength: 50
+      pattern: ^[a-z][a-z0-9_]*$
+      examples:
+        - cleaning
+    BookingAddress:
+      title: BookingAddress
+      description: Where the work is done, as it was when the booking was made. Later changes to the saved address do not show here.
+      type: object
+      required:
+        - contact_name
+        - contact_phone_number
+        - province_code
+        - province_name
+        - ward_code
+        - ward_name
+        - street
+        - note
+        - latitude
+        - longitude
+      properties:
+        contact_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Person to ask for at the address. It can be somebody other than the customer.
+          examples:
+            - Nguyễn Văn An
+        contact_phone_number:
+          description: Phone number of that person.
+          $ref: '#/components/schemas/PhoneNumber'
+        province_code:
+          $ref: '#/components/schemas/ProvinceCode'
+        province_name:
+          type: string
+          description: Official name of the province, from the API.
+          examples:
+            - Thành phố Hồ Chí Minh
+        ward_code:
+          $ref: '#/components/schemas/WardCode'
+        ward_name:
+          type: string
+          description: Official name of the ward, from the API.
+          examples:
+            - Phường Sài Gòn
+        street:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: House number and street, without ward and province.
+          examples:
+            - 12 Nguyễn Huệ
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 500
+          description: Helps the partner to find the place, such as a gate, a floor or a landmark; `null` for none.
+          examples:
+            - Cổng sau, tầng 3
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 10.774
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Position of the pin that the customer put on the map, in degrees (WGS 84).
+          examples:
+            - 106.7038
+      examples:
+        - contact_name: Nguyễn Văn An
+          contact_phone_number: '+84901234567'
+          province_code: '79'
+          province_name: Thành phố Hồ Chí Minh
+          ward_code: '26740'
+          ward_name: Phường Sài Gòn
+          street: 12 Nguyễn Huệ
+          note: Cổng sau, tầng 3
+          latitude: 10.774
+          longitude: 106.7038
+    PaymentMethod:
+      title: PaymentMethod
+      description: |
+        How the customer pays (ADR 0010). More values may be added. For now a booking accepts only
+        `cash`, paid to the partner after the work.
+      type: string
+      enum:
+        - cash
+        - bank_transfer
+        - momo
+      examples:
+        - cash
+    PriceLine:
+      title: PriceLine
+      description: One part of a price.
+      type: object
+      required:
+        - type
+        - name
+        - quantity
+        - currency
+        - unit_price
+        - amount
+      properties:
+        type:
+          type: string
+          enum:
+            - option
+            - add_on
+            - surcharge
+          description: Where the amount comes from.
+          examples:
+            - surcharge
+        name:
+          $ref: '#/components/schemas/LocalizedText'
+        quantity:
+          type: integer
+          minimum: 1
+          examples:
+            - 1
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        unit_price:
+          $ref: '#/components/schemas/MoneyAmount'
+        amount:
+          description: '`quantity` × `unit_price`.'
+          $ref: '#/components/schemas/MoneyAmount'
+      examples:
+        - type: surcharge
+          name:
+            vi: Phụ phí buổi tối
+            en: Evening surcharge
+          quantity: 1
+          currency: VND
+          unit_price: 20000
+          amount: 20000
+    BookingActor:
+      title: BookingActor
+      description: Who changed a booking. `system` means that it happened without a person. More values may be added.
+      type: string
+      enum:
+        - customer
+        - partner
+        - staff
+        - system
+      examples:
+        - customer
+    Booking:
+      title: Booking
+      description: |
+        A booked job. Names, address and price are kept as they were when the booking was made, so
+        later changes in the catalog or to the address do not change it.
+      type: object
+      required:
+        - id
+        - code
+        - status
+        - service_id
+        - service_name
+        - option_id
+        - option_name
+        - scheduled_at
+        - working_minutes
+        - address
+        - note
+        - payment_method
+        - lines
+        - currency
+        - total
+        - canceled_at
+        - canceled_by
+        - cancel_reason
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/ResourceId'
+        code:
+          type: string
+          pattern: ^FMA-[0-9]{4}-[0-9]{4,}$
+          description: |
+            Number for people, to read out on the phone. Year and month of the booking in Vietnam,
+            then a number that starts again each month. Never a key: use `id`.
+          examples:
+            - FMA-2612-0042
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        service_id:
+          $ref: '#/components/schemas/ServiceId'
+        service_name:
+          $ref: '#/components/schemas/LocalizedText'
+        option_id:
+          $ref: '#/components/schemas/ResourceId'
+        option_name:
+          $ref: '#/components/schemas/LocalizedText'
+        scheduled_at:
+          description: When the work should start.
+          $ref: '#/components/schemas/Timestamp'
+        working_minutes:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: Planned length of the work with all add-ons; `null` when the option has none.
+          examples:
+            - 240
+        address:
+          $ref: '#/components/schemas/BookingAddress'
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 1000
+          description: What the customer wants the partner to know; `null` for nothing.
+          examples:
+            - Nhà có nuôi mèo
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethod'
+        lines:
+          type: array
+          minItems: 1
+          description: The option first, then the add-ons, then one line for each surcharge.
+          items:
+            $ref: '#/components/schemas/PriceLine'
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        total:
+          description: The sum of the `amount` of all lines.
+          $ref: '#/components/schemas/MoneyAmount'
+        canceled_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: UTC, like every timestamp; `null` unless the booking is canceled.
+          examples:
+            - '2026-12-25T09:10:00Z'
+        canceled_by:
+          description: '`null` unless the booking is canceled.'
+          oneOf:
+            - $ref: '#/components/schemas/BookingActor'
+            - type: 'null'
+        cancel_reason:
+          type:
+            - string
+            - 'null'
+          description: The words of the person who canceled. When `canceled_by` is `system`, a text in the request language. `null` unless the booking is canceled.
+          examples:
+            - Tôi bận việc đột xuất
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+      examples:
+        - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e80
+          code: FMA-2612-0042
+          status: new
+          service_id: cleaning
+          service_name:
+            vi: Dọn dẹp nhà
+            en: House cleaning
+          option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+          option_name:
+            vi: 2 giờ
+            en: 2 hours
+          scheduled_at: '2026-12-26T11:30:00Z'
+          working_minutes: 240
+          address:
+            contact_name: Nguyễn Văn An
+            contact_phone_number: '+84901234567'
+            province_code: '79'
+            province_name: Thành phố Hồ Chí Minh
+            ward_code: '26740'
+            ward_name: Phường Sài Gòn
+            street: 12 Nguyễn Huệ
+            note: Cổng sau, tầng 3
+            latitude: 10.774
+            longitude: 106.7038
+          note: Nhà có nuôi mèo
+          payment_method: cash
+          lines:
+            - type: option
+              name:
+                vi: 2 giờ
+                en: 2 hours
+              quantity: 1
+              currency: VND
+              unit_price: 200000
+              amount: 200000
+            - type: add_on
+              name:
+                vi: Ủi đồ
+                en: Ironing
+              quantity: 2
+              currency: VND
+              unit_price: 50000
+              amount: 100000
+            - type: surcharge
+              name:
+                vi: Phụ phí buổi tối
+                en: Evening surcharge
+              quantity: 1
+              currency: VND
+              unit_price: 20000
+              amount: 20000
+          currency: VND
+          total: 320000
+          canceled_at: null
+          canceled_by: null
+          cancel_reason: null
+          created_at: '2026-12-25T08:30:00Z'
+    BookingList:
+      title: BookingList
+      description: One page of bookings.
+      allOf:
+        - $ref: '#/components/schemas/ListPage'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Booking'
+      examples:
+        - items: []
+          next_cursor: null
+          has_more: false
+    AddOnChoice:
+      title: AddOnChoice
+      description: An add-on with its quantity.
+      type: object
+      required:
+        - add_on_id
+        - quantity
+      properties:
+        add_on_id:
+          $ref: '#/components/schemas/ResourceId'
+        quantity:
+          type: integer
+          minimum: 1
+          description: At most the add-on's `maximum_quantity`.
+          examples:
+            - 2
+      examples:
+        - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+          quantity: 2
+    BookingCreate:
+      title: BookingCreate
+      description: |
+        What the customer books. The province comes from the address. The API calculates the price;
+        `expected_total` is only compared with it.
+      type: object
+      required:
+        - service_id
+        - option_id
+        - address_id
+        - scheduled_at
+        - payment_method
+        - expected_total
+        - currency
+      properties:
+        service_id:
+          $ref: '#/components/schemas/ServiceId'
+        option_id:
+          $ref: '#/components/schemas/ResourceId'
+        add_ons:
+          type: array
+          maxItems: 50
+          description: Each add-on at most once.
+          default: []
+          items:
+            $ref: '#/components/schemas/AddOnChoice'
+        address_id:
+          description: One of the customer's own addresses.
+          $ref: '#/components/schemas/ResourceId'
+        scheduled_at:
+          description: When the work should start.
+          $ref: '#/components/schemas/Timestamp'
+        note:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 1000
+          description: What the customer wants the partner to know; `null` for nothing.
+          examples:
+            - Nhà có nuôi mèo
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethod'
+        expected_total:
+          description: |
+            The `total` that the customer saw and agreed to. It never sets the price: when it differs
+            from the calculated total, nothing is booked and the answer is `409 price_changed`.
+          $ref: '#/components/schemas/MoneyAmount'
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+      examples:
+        - service_id: cleaning
+          option_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+          add_ons:
+            - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
+              quantity: 2
+          address_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e70
+          scheduled_at: '2026-12-26T11:30:00Z'
+          note: Nhà có nuôi mèo
+          payment_method: cash
+          expected_total: 320000
+          currency: VND
+    ServicePrice:
+      title: ServicePrice
+      description: |
+        The full price of a service at a start time. `total` is the sum of the `amount` of all lines.
+        Vouchers and taxes are not part of it.
+      type: object
+      required:
+        - lines
+        - working_minutes
+        - currency
+        - total
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          description: The option first, then the add-ons, then one line for each surcharge that applies.
+          items:
+            $ref: '#/components/schemas/PriceLine'
+        working_minutes:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: Planned length of the work with all add-ons; `null` when the option has none.
+          examples:
+            - 240
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+        total:
+          $ref: '#/components/schemas/MoneyAmount'
+    BookingConflict:
+      title: BookingConflict
+      description: |
+        The fields of `ProblemDetails`, and why a booking cannot be made now.
+        With `price_changed` the problem carries the new price, so the app can show it and ask again.
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Identifies the problem type; relative to the API origin.
+          examples:
+            - /problems/price_changed
+        title:
+          type: string
+          description: Short summary of the problem type, in the request language.
+          examples:
+            - Price changed
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: HTTP status code, repeated for convenience.
+          examples:
+            - 409
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Stable machine-readable code that clients branch on.
+          examples:
+            - price_changed
+        detail:
+          type: string
+          description: Explanation specific to this occurrence, in the request language.
+          examples:
+            - The price is now 330,000 ₫
+        price:
+          description: The price now; only with `price_changed`.
+          $ref: '#/components/schemas/ServicePrice'
+      examples:
+        - type: /problems/too_many_open_bookings
+          title: Too many open bookings
+          status: 409
+          code: too_many_open_bookings
+          detail: You can have up to 10 open bookings
+    BookingCancel:
+      title: BookingCancel
+      description: Why the booking is canceled.
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Reason in the words of the customer, or the text of the choice they tapped.
+          examples:
+            - Tôi bận việc đột xuất
+      examples:
+        - reason: Tôi bận việc đột xuất
     Province:
       title: Province
       description: A province or centrally run city, the first of the two administrative levels.
@@ -2024,14 +3114,6 @@ components:
               province_code: '01'
           next_cursor: null
           has_more: false
-    ServiceId:
-      title: ServiceId
-      description: Key of a service. A readable word that never changes, so it can stand in links (`api-naming.md` section 3).
-      type: string
-      maxLength: 50
-      pattern: ^[a-z][a-z0-9_]*$
-      examples:
-        - cleaning
     WeekDay:
       title: WeekDay
       description: A day of the week in Vietnam (`Asia/Ho_Chi_Minh`).
@@ -2059,6 +3141,8 @@ components:
         - week_days
         - minimum_notice_minutes
         - maximum_days_ahead
+        - earliest_start_time
+        - latest_end_time
       properties:
         id:
           $ref: '#/components/schemas/ServiceId'
@@ -2108,6 +3192,20 @@ components:
           description: How many days ahead a job can be booked, counted in Vietnamese calendar days; `null` for no limit.
           examples:
             - 7
+        earliest_start_time:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          description: Work never starts before this time of day, in Vietnam (`Asia/Ho_Chi_Minh`).
+          examples:
+            - '07:00'
+        latest_end_time:
+          type: string
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+          description: |
+            Work ends by this time on the day it starts, in Vietnam (`Asia/Ho_Chi_Minh`). The minutes of
+            the option and its add-ons count; an option without `working_minutes` counts as 120.
+          examples:
+            - '22:00'
       examples:
         - id: cleaning
           name:
@@ -2128,6 +3226,8 @@ components:
             - sunday
           minimum_notice_minutes: 120
           maximum_days_ahead: 7
+          earliest_start_time: '07:00'
+          latest_end_time: '22:00'
     ServiceList:
       title: ServiceList
       description: One page of services.
@@ -2330,25 +3430,6 @@ components:
               description: In display order.
               items:
                 $ref: '#/components/schemas/ServiceBadge'
-    AddOnChoice:
-      title: AddOnChoice
-      description: An add-on with its quantity.
-      type: object
-      required:
-        - add_on_id
-        - quantity
-      properties:
-        add_on_id:
-          $ref: '#/components/schemas/ResourceId'
-        quantity:
-          type: integer
-          minimum: 1
-          description: At most the add-on's `maximum_quantity`.
-          examples:
-            - 2
-      examples:
-        - add_on_id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e60
-          quantity: 2
     PriceRequest:
       title: PriceRequest
       description: |
@@ -2381,80 +3462,6 @@ components:
               quantity: 2
           province_code: '79'
           scheduled_at: '2026-12-26T11:30:00Z'
-    PriceLine:
-      title: PriceLine
-      description: One part of a price.
-      type: object
-      required:
-        - type
-        - name
-        - quantity
-        - currency
-        - unit_price
-        - amount
-      properties:
-        type:
-          type: string
-          enum:
-            - option
-            - add_on
-            - surcharge
-          description: Where the amount comes from.
-          examples:
-            - surcharge
-        name:
-          $ref: '#/components/schemas/LocalizedText'
-        quantity:
-          type: integer
-          minimum: 1
-          examples:
-            - 1
-        currency:
-          $ref: '#/components/schemas/CurrencyCode'
-        unit_price:
-          $ref: '#/components/schemas/MoneyAmount'
-        amount:
-          description: '`quantity` × `unit_price`.'
-          $ref: '#/components/schemas/MoneyAmount'
-      examples:
-        - type: surcharge
-          name:
-            vi: Phụ phí buổi tối
-            en: Evening surcharge
-          quantity: 1
-          currency: VND
-          unit_price: 20000
-          amount: 20000
-    ServicePrice:
-      title: ServicePrice
-      description: |
-        The full price of a service at a start time. `total` is the sum of the `amount` of all lines.
-        Vouchers and taxes are not part of it.
-      type: object
-      required:
-        - lines
-        - working_minutes
-        - currency
-        - total
-      properties:
-        lines:
-          type: array
-          minItems: 1
-          description: The option first, then the add-ons, then one line for each surcharge that applies.
-          items:
-            $ref: '#/components/schemas/PriceLine'
-        working_minutes:
-          type:
-            - integer
-            - 'null'
-          minimum: 1
-          description: Planned length of the work with all add-ons; `null` when the option has none.
-          examples:
-            - 240
-        currency:
-          $ref: '#/components/schemas/CurrencyCode'
-        total:
-          $ref: '#/components/schemas/MoneyAmount'
   parameters:
     Limit:
       name: limit

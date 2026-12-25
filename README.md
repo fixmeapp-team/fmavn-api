@@ -154,7 +154,7 @@ Lists that anyone can read allow 600 requests per minute from one IP address, al
 
 `GET /v1/services` and `GET /v1/services/{service_id}` serve what staff made visible. Services, options and add-ons are hidden (`is_visible`), never deleted, because bookings refer to them.
 
-`POST /v1/services/{service_id}/price` calculates the full price. `catalog.CalculatePrice` is the only place that does, and booking will call it too. A surcharge is a row of `catalog.surcharges`; every one that fits the start time is added.
+`POST /v1/services/{service_id}/price` calculates the full price. `catalog.CalculatePrice` is the only place that does, and booking will call it too. Work must start and end within the hours of its service (`earliest_start_time`, `latest_end_time`), 07:00 to 22:00 unless the row says otherwise. A surcharge is a row of `catalog.surcharges`; every one that fits the start time is added.
 
 A new database has no services. For development, load a few invented ones; the command refuses to run on staging and production:
 

@@ -19,6 +19,8 @@ type serviceBody struct {
 	WeekDays             []string      `json:"week_days"`
 	MinimumNoticeMinutes int           `json:"minimum_notice_minutes"`
 	MaximumDaysAhead     *int          `json:"maximum_days_ahead"`
+	EarliestStartTime    string        `json:"earliest_start_time"`
+	LatestEndTime        string        `json:"latest_end_time"`
 }
 
 // serviceDetailBody is the contract's ServiceDetail schema.
@@ -82,6 +84,8 @@ func buildServiceBody(foundService storedService) serviceBody {
 		WeekDays:             weekDays,
 		MinimumNoticeMinutes: foundService.MinimumNoticeMinutes,
 		MaximumDaysAhead:     foundService.MaximumDaysAhead,
+		EarliestStartTime:    foundService.EarliestStartTime,
+		LatestEndTime:        foundService.LatestEndTime,
 	}
 }
 

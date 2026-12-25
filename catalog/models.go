@@ -25,6 +25,8 @@ type storedService struct {
 	WeekDays             db.JSON[[]int]    `db:"week_days"`
 	MinimumNoticeMinutes int               `db:"minimum_notice_minutes"`
 	MaximumDaysAhead     *int              `db:"maximum_days_ahead"`
+	EarliestStartTime    string            `db:"earliest_start_time"`
+	LatestEndTime        string            `db:"latest_end_time"`
 	SortOrder            int               `db:"sort_order"`
 }
 
