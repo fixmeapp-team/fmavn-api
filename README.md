@@ -23,12 +23,12 @@ make up                                     # build, start, wait until healthy
 curl -i http://localhost:8080/v1/health     # 200 {"status":"ok"}
 ```
 
-The first `make up` downloads images and compiles, which takes a few minutes. After that it takes seconds. It creates the database, one schema per module ([ADR 0002](docs/adr/0002-database-layout.md)) and the framework tables.
+The first `make up` downloads images and compiles, which takes a few minutes. After that it takes seconds. It creates the database, one schema per module ([ADR 0002](docs/adr/0002-database-layout.md)) and all tables, and loads the provinces and wards.
 
 | Command | Does |
 |---|---|
 | `make logs` | follow the logs of the API and the database |
-| `make migrate` | run new migrations (`make up` does this too) |
+| `make migrate` | run new migrations and load the provinces and wards (`make up` does this too) |
 | `make down` | stop, keep the data |
 | `make reset` | stop and **delete the data** |
 
@@ -42,12 +42,12 @@ Your PostgreSQL role must be allowed to create databases (tests create their own
 cp .env.example .env      # adjust DATABASE_URL if you don't use the local socket
 go run . key:generate     # writes APP_KEY into .env
 go run . access-token:key >> .env   # the key that signs access tokens
-make database             # once: database, schemas, framework tables
+make database             # once: database, tables, provinces and wards
 make dev                  # run, rebuild on change
 make worker               # in a second terminal: run queued jobs, such as sending SMS
 ```
 
-`make database` uses `createdb` and `psql`, which follow `PGHOST`, `PGUSER` and `PGPASSWORD`. You can also run natively against the database in Docker: `docker compose up --detach --wait postgres`, use the second `DATABASE_URL` in `.env.example`, then `go run . migrate` in place of `make database`.
+`make database` uses `createdb` and `psql`, which follow `PGHOST`, `PGUSER` and `PGPASSWORD`. You can also run natively against the database in Docker: `docker compose up --detach --wait postgres`, use the second `DATABASE_URL` in `.env.example`, then `go run . migrate` and `go run . geo:load` in place of `make database`.
 
 The Laravel CLI is optional. With it, `laravel dev` also runs a queue worker.
 
@@ -62,14 +62,15 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 | `ACCESS_TOKEN_KEY is not set` | Outside `APP_ENV=local` the API needs a key: see [Access tokens](#access-tokens). If you run it on your machine, `.env` is missing |
 | `docker: 'compose' is not a docker command` | Install the Compose plugin, see above |
 | `connection refused` or no such socket, native | PostgreSQL is not running, or its socket is elsewhere (`/tmp` with Homebrew): change `host=` in `DATABASE_URL` |
-| `database "fma_fixmeappvn" already exists` from `make database` | It was created before; run `go run . migrate` |
+| `database "fma_fixmeappvn" already exists` from `make database` | It was created before; run `go run . migrate` and `go run . geo:load` |
+| `GET /v1/provinces` returns an empty list | The list is not loaded: `make migrate` (Docker) or `go run . geo:load` (native) |
 | A new module's schema is missing in Docker | The schema script only runs on an empty database: `make reset up` |
 | No SMS in the log | No worker is running (`make worker`), or `LOG_LEVEL` is without `sms=debug` |
 | `make up` fails | `make logs` shows the compile error or the failed migration |
 
 ### Release image
 
-`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` and once with `geo:load` before each deploy.
 
 ## Modules
 
@@ -140,6 +141,12 @@ The limits per phone number come from the contract. The limits per IP address an
 ## Deleted accounts
 
 `DELETE /v1/me` signs the person out everywhere at once and dispatches `identity.AccountDeleted`. A daily task empties the account's personal data after 7 days; its row and id stay. The contract promises 30 days at most: the warning `personal data of deleted accounts is kept longer than 30 days` means that the task keeps failing or the scheduler is not running.
+
+## Provinces and wards
+
+`GET /v1/provinces` and `GET /v1/provinces/{province_code}/wards` serve the list in [`geo/data`](geo/data/README.md), which says where it comes from and how to update it. `geo:load` writes it to the database: it adds and corrects units, never deletes one, and can run again at any time.
+
+Lists that anyone can read allow 600 requests per minute from one IP address, all lists together (`support/requestlimits`).
 
 ## Error responses
 

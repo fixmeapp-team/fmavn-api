@@ -19,13 +19,14 @@ reset: ## Docker: stop everything and delete the data
 logs: ## Docker: follow the logs
 	docker compose logs --follow
 
-migrate: ## Docker: run new migrations
+migrate: ## Docker: run new migrations, load provinces and wards
 	docker compose run --rm migrate
 
-database: ## Native: create the database, its schemas and the framework tables
+database: ## Native: create the database and its tables, load provinces and wards
 	createdb $(DATABASE_NAME)
 	psql --quiet --set ON_ERROR_STOP=1 --dbname $(DATABASE_NAME) --file docker/postgres/create_module_schemas.sql
 	go run . migrate
+	go run . geo:load
 
 dev: ## Native: run the API, rebuild on change
 	go run github.com/air-verse/air@$(AIR_VERSION) -c .air.server.toml

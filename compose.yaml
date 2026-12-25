@@ -52,7 +52,7 @@ services:
   # Runs once on every start, then exits.
   migrate:
     <<: *api-service
-    command: ["go", "run", ".", "migrate"]
+    command: ["sh", "-c", "go run . migrate && go run . geo:load"]
     depends_on:
       postgres:
         condition: service_healthy

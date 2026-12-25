@@ -22,6 +22,8 @@ The API has one Go package per business domain, at the repository root ([ADR 000
 
 Put code in the module that owns the **data being changed**, not the one that asks for the change. Canceling a booking goes in `booking`, whoever cancels it; the refund it causes goes in `payment`.
 
+Provinces and wards are official codes. A module that saves one checks it first with `geo.FindUnknownProvinces` or `geo.IsWardInProvince`.
+
 Code that belongs to no domain stays outside the modules: `support/` for shared technical code, and `commands/`, `jobs/`, `listeners/`, `routes/api.go` and `database/migrations/` for app-wide and framework items only.
 
 ## Shape of a module

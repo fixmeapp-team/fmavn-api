@@ -36,6 +36,8 @@ tags:
       4. `POST /v1/auth/sign-out` ends the session.
 
       Back-office staff sign-in is not part of this contract yet. It is a follow-up; these endpoints never give a staff role.
+  - name: geo
+    description: Provinces and wards of Vietnam, as they are since the reform of July 2025. There are no districts (ADR 0006).
 paths:
   /v1/health:
     get:
@@ -418,6 +420,92 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/AccountDisabled'
+  /v1/provinces:
+    get:
+      operationId: listProvinces
+      tags:
+        - geo
+      summary: List provinces
+      description: |
+        The 34 provinces and centrally run cities, sorted by name without regard to accents. All
+        of them fit on one page with `limit=100`. `q` finds a part of the name, with or without
+        accents: `ha noi` finds Hà Nội. No authentication, so a visitor can choose a place first.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: One page of provinces.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvinceList'
+              example:
+                items:
+                  - code: '01'
+                    name: Hà Nội
+                    full_name: Thành phố Hà Nội
+                  - code: '79'
+                    name: Hồ Chí Minh
+                    full_name: Thành phố Hồ Chí Minh
+                next_cursor: null
+                has_more: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/provinces/{province_code}/wards:
+    get:
+      operationId: listProvinceWards
+      tags:
+        - geo
+      summary: List the wards of a province
+      description: |
+        The wards, communes and special zones of one province, sorted by name without regard to
+        accents. A province has up to 168 of them, so reading all takes up to two pages with
+        `limit=100`. `q` finds a part of the name, with or without accents. A code that is not in
+        use, such as an old one, is `404`. No authentication.
+      security: []
+      parameters:
+        - name: province_code
+          in: path
+          required: true
+          description: Code of the province.
+          schema:
+            $ref: '#/components/schemas/ProvinceCode'
+          example: '01'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/SearchQuery'
+      responses:
+        '200':
+          description: One page of wards.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WardList'
+              example:
+                items:
+                  - code: '00004'
+                    name: Ba Đình
+                    full_name: Phường Ba Đình
+                    province_code: '01'
+                next_cursor: null
+                has_more: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 components:
   securitySchemes:
     bearer_auth:
@@ -576,6 +664,24 @@ components:
       examples:
         - vi: Vệ sinh sofa
           en: Sofa cleaning
+    ProvinceCode:
+      title: ProvinceCode
+      description: |
+        Official code of a province or centrally run city, valid since the reform of July 2025
+        (ADR 0006). A string, because it may start with 0. Old codes such as `VN-SG` do not exist here.
+      type: string
+      pattern: ^[0-9]{2}$
+      examples:
+        - '01'
+    WardCode:
+      title: WardCode
+      description: |
+        Official code of a ward, commune or special zone, valid since the reform of July 2025
+        (ADR 0006). A string, because it may start with 0.
+      type: string
+      pattern: ^[0-9]{5}$
+      examples:
+        - '00004'
     ListPage:
       title: ListPage
       description: |
@@ -972,6 +1078,101 @@ components:
       examples:
         - display_name: Nguyễn Văn An
           language: en
+    Province:
+      title: Province
+      description: A province or centrally run city, the first of the two administrative levels.
+      type: object
+      required:
+        - code
+        - name
+        - full_name
+      properties:
+        code:
+          $ref: '#/components/schemas/ProvinceCode'
+        name:
+          type: string
+          description: Name without its kind, for pickers.
+          examples:
+            - Hà Nội
+        full_name:
+          type: string
+          description: Official name with its kind, for addresses.
+          examples:
+            - Thành phố Hà Nội
+      examples:
+        - code: '01'
+          name: Hà Nội
+          full_name: Thành phố Hà Nội
+    ProvinceList:
+      title: ProvinceList
+      description: One page of provinces.
+      allOf:
+        - $ref: '#/components/schemas/ListPage'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Province'
+      examples:
+        - items:
+            - code: '01'
+              name: Hà Nội
+              full_name: Thành phố Hà Nội
+          next_cursor: null
+          has_more: false
+    Ward:
+      title: Ward
+      description: A ward, commune or special zone, the second and last administrative level.
+      type: object
+      required:
+        - code
+        - name
+        - full_name
+        - province_code
+      properties:
+        code:
+          $ref: '#/components/schemas/WardCode'
+        name:
+          type: string
+          description: Name without its kind, for pickers. Unique within its province.
+          examples:
+            - Ba Đình
+        full_name:
+          type: string
+          description: Official name with its kind, for addresses.
+          examples:
+            - Phường Ba Đình
+        province_code:
+          $ref: '#/components/schemas/ProvinceCode'
+      examples:
+        - code: '00004'
+          name: Ba Đình
+          full_name: Phường Ba Đình
+          province_code: '01'
+    WardList:
+      title: WardList
+      description: One page of the wards of a province.
+      allOf:
+        - $ref: '#/components/schemas/ListPage'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Ward'
+      examples:
+        - items:
+            - code: '00004'
+              name: Ba Đình
+              full_name: Phường Ba Đình
+              province_code: '01'
+          next_cursor: null
+          has_more: false
   parameters:
     Limit:
       name: limit
@@ -1052,6 +1253,11 @@ components:
         type: integer
         minimum: 1
       example: 60
+    CacheControl:
+      description: How long the answer may be reused, in seconds. Apps keep it on the device and ask again after that.
+      schema:
+        type: string
+      example: public, max-age=86400
   responses:
     BadRequest:
       description: Invalid request
