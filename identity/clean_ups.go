@@ -24,6 +24,7 @@ const (
 func scheduleCleanUps(ctx context.Context, appSchedule *schedule.Schedule) {
 	appSchedule.Call("identity.remove-ended-sessions", removeEndedSessions).DailyAt("19:10")
 	appSchedule.Call("identity.remove-old-otp-codes", removeOldOtpCodes).DailyAt("19:20")
+	appSchedule.Call("identity.remove-personal-data", removePersonalData).DailyAt("19:30")
 }
 
 // removeEndedSessions also removes the used refresh tokens of these sessions.
