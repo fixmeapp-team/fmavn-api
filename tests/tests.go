@@ -20,6 +20,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"OTEL_SDK_DISABLED": "true",
 			"QUEUE_CONNECTION":  "sync",
 		}),
+		withCleanSchemas,
 		laraveltest.RefreshDatabase,
 	}, with...)
 

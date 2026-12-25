@@ -26,6 +26,16 @@ security:
 tags:
   - name: system
     description: Health and service information.
+  - name: identity
+    description: |
+      Sign-in by phone number and SMS code, sessions, and the signed-in person's own account.
+
+      1. `POST /v1/auth/otp` sends a code.
+      2. `POST /v1/auth/otp/verify` exchanges the code for an access token (15 minutes) and a refresh token (30 days).
+      3. Every other request sends the access token. After `401 token_expired`, `POST /v1/auth/token/refresh` gives new tokens.
+      4. `POST /v1/auth/sign-out` ends the session.
+
+      Back-office staff sign-in is not part of this contract yet. It is a follow-up; these endpoints never give a staff role.
 paths:
   /v1/health:
     get:
@@ -82,6 +92,320 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/InternalError'
+  /v1/auth/otp:
+    post:
+      operationId: requestOtp
+      tags:
+        - identity
+      summary: Request a sign-in code
+      description: |
+        Sends a 6-digit code by SMS, in the language of `Accept-Language`. No authentication.
+
+        - The code is valid for **3 minutes** and only for the `app` it was requested for.
+        - A new code may be requested after **60 seconds**; it replaces the old one.
+        - At most **5 codes per phone number per hour**. Above that, or when asking again too early, the answer is `429 rate_limited` with `Retry-After`.
+
+        The answer is the same whether or not the phone number has an account, and also when the
+        account is disabled, so it never tells who uses FixMeApp. An invalid phone number is `400`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequest'
+            example:
+              phone_number: '+84901234567'
+              app: customer
+      responses:
+        '202':
+          description: Accepted. If the number can receive SMS, the code arrives within seconds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpChallenge'
+              example:
+                expires_at: '2026-12-24T08:33:00Z'
+                resend_at: '2026-12-24T08:31:00Z'
+        '400':
+          description: Malformed body, phone number or app
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              example:
+                type: /problems/bad_request
+                title: Invalid request
+                status: 400
+                code: bad_request
+                detail: 1 field is invalid
+                errors:
+                  - field: phone_number
+                    code: invalid_format
+                    message: Enter a Vietnamese mobile number
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      tags:
+        - identity
+      summary: Sign in with the code
+      description: |
+        Exchanges a correct code for the tokens of a new session. No authentication.
+
+        - The first sign-in with a phone number creates the account, with the role of `app`.
+        - Signing in to the other app later adds that role to the same account.
+        - After **5 wrong codes** the code is void, even if the right one is sent next. The app must request a new one.
+        - A code works once.
+
+        | `code` | What the app does |
+        |---|---|
+        | `invalid_otp` | Let the person try again |
+        | `otp_expired` | Request a new code |
+        | `otp_attempts_exceeded` | Request a new code |
+        | `account_disabled` | Show the message; signing in is not possible |
+
+        A phone number that never requested a code gets `invalid_otp`. `account_disabled` is only
+        returned for a correct code, so it never tells a stranger that an account exists.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerification'
+            example:
+              phone_number: '+84901234567'
+              app: customer
+              code: '048213'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInResult'
+              example:
+                access_token: eyJhbGciOiJFUzI1NiJ9.example.signature
+                access_token_expires_at: '2026-12-24T08:45:00Z'
+                refresh_token: rt_example_7f3c1b
+                refresh_token_expires_at: '2027-01-23T08:30:00Z'
+                is_new_account: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '422':
+          description: The code was not accepted
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                invalid_otp:
+                  summary: Wrong code
+                  value:
+                    type: /problems/invalid_otp
+                    title: Wrong code
+                    status: 422
+                    code: invalid_otp
+                    detail: The code is not correct. Try again
+                otp_expired:
+                  summary: Code older than 3 minutes
+                  value:
+                    type: /problems/otp_expired
+                    title: Code expired
+                    status: 422
+                    code: otp_expired
+                    detail: The code has expired. Request a new one
+                otp_attempts_exceeded:
+                  summary: Fifth wrong code, or any code after it
+                  value:
+                    type: /problems/otp_attempts_exceeded
+                    title: Too many wrong codes
+                    status: 422
+                    code: otp_attempts_exceeded
+                    detail: This code can no longer be used. Request a new one
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/auth/token/refresh:
+    post:
+      operationId: refreshTokens
+      tags:
+        - identity
+      summary: Get new tokens
+      description: |
+        Exchanges the refresh token for a new access token **and a new refresh token**. No access
+        token needed. Call it when a request answers `401 token_expired`, or shortly before
+        `access_token_expires_at`.
+
+        - Each refresh token works once. Store the new one before using the new access token.
+        - Using an old refresh token again means that it may have been stolen: the session is revoked and the answer is `401 refresh_token_reused`. The person signs in again.
+        - An app sends one refresh at a time, and lets its other requests wait for the result.
+        - An unknown, expired or revoked refresh token is `401 unauthenticated`. The person signs in again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+            example:
+              refresh_token: rt_example_7f3c1b
+      responses:
+        '200':
+          description: New tokens; the old refresh token no longer works.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTokens'
+              example:
+                access_token: eyJhbGciOiJFUzI1NiJ9.example.signature
+                access_token_expires_at: '2026-12-24T09:00:00Z'
+                refresh_token: rt_example_a91e44
+                refresh_token_expires_at: '2027-01-23T08:45:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: The refresh token was not accepted; sign in again
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              examples:
+                unauthenticated:
+                  summary: Unknown, expired or revoked
+                  value:
+                    type: /problems/unauthenticated
+                    title: Sign-in required
+                    status: 401
+                    code: unauthenticated
+                    detail: Your session has ended. Sign in again
+                refresh_token_reused:
+                  summary: Used before; the session is now revoked
+                  value:
+                    type: /problems/refresh_token_reused
+                    title: Sign-in required
+                    status: 401
+                    code: refresh_token_reused
+                    detail: Your session was ended for your safety. Sign in again
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/auth/sign-out:
+    post:
+      operationId: signOut
+      tags:
+        - identity
+      summary: Sign out
+      description: |
+        Revokes the session of the access token: its refresh token stops working at once. Other
+        devices stay signed in. The app deletes both tokens, also when this request fails.
+      responses:
+        '204':
+          description: Signed out.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+  /v1/me:
+    get:
+      operationId: getMyAccount
+      tags:
+        - identity
+      summary: Read my account
+      description: The account of the access token.
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                phone_number: '+84901234567'
+                roles:
+                  - customer
+                display_name: Nguyễn Văn An
+                email: null
+                language: vi
+                avatar_url: null
+                gender: null
+                birth_on: '1990-04-30'
+                created_at: '2026-12-24T08:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+    patch:
+      operationId: updateMyAccount
+      tags:
+        - identity
+      summary: Change my account
+      description: |
+        Changes only the fields that are sent; `null` clears a field. The phone number cannot be
+        changed here: that needs a new code and gets its own endpoint later. The profile picture
+        gets its endpoint together with file uploads.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdate'
+            example:
+              display_name: Nguyễn Văn An
+              birth_on: '1990-04-30'
+      responses:
+        '200':
+          description: The account after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+                phone_number: '+84901234567'
+                roles:
+                  - customer
+                display_name: Nguyễn Văn An
+                email: null
+                language: vi
+                avatar_url: null
+                gender: null
+                birth_on: '1990-04-30'
+                created_at: '2026-12-24T08:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteMyAccount
+      tags:
+        - identity
+      summary: Delete my account
+      description: |
+        Deletes the account of the access token, for all roles. The app asks the person to confirm
+        first; there is no undo.
+
+        - **At once**: every session on every device is revoked, and the account can no longer be read or used.
+        - Signing in with the same phone number later creates a new, empty account.
+        - **Within 30 days**: personal data is removed. Only what the law requires us to keep, such as invoices, stays, and only for as long as the law requires.
+      responses:
+        '204':
+          description: The account is deleted and signed out everywhere.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
 components:
   securitySchemes:
     bearer_auth:
@@ -342,6 +666,291 @@ components:
               is_default: false
           next_cursor: null
           has_more: false
+    PhoneNumber:
+      title: PhoneNumber
+      description: Mobile phone number in E.164 format. v1 accepts Vietnamese mobile numbers only. Apps turn `0901234567` into `+84901234567` before sending.
+      type: string
+      pattern: ^\+84[35789][0-9]{8}$
+      examples:
+        - '+84901234567'
+    ClientApp:
+      title: ClientApp
+      description: The app the person signs in to. It decides which role the account gets.
+      type: string
+      enum:
+        - customer
+        - partner
+      examples:
+        - customer
+    OtpRequest:
+      title: OtpRequest
+      description: Asks for a one-time code by SMS.
+      type: object
+      required:
+        - phone_number
+        - app
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        app:
+          $ref: '#/components/schemas/ClientApp'
+      examples:
+        - phone_number: '+84901234567'
+          app: customer
+    OtpChallenge:
+      title: OtpChallenge
+      description: When the code stops working and when a new one may be requested. The same for every phone number, with or without an account.
+      type: object
+      required:
+        - expires_at
+        - resend_at
+      properties:
+        expires_at:
+          allOf:
+            - $ref: '#/components/schemas/Timestamp'
+          description: The code is valid until this time, 3 minutes after the request.
+          format: date-time
+        resend_at:
+          allOf:
+            - $ref: '#/components/schemas/Timestamp'
+          description: A new code may be requested from this time on, 60 seconds after the request.
+          format: date-time
+      examples:
+        - expires_at: '2026-12-24T08:33:00Z'
+          resend_at: '2026-12-24T08:31:00Z'
+    OtpVerification:
+      title: OtpVerification
+      description: Proves that the person holds the phone number.
+      type: object
+      required:
+        - phone_number
+        - app
+        - code
+      properties:
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        app:
+          $ref: '#/components/schemas/ClientApp'
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+          description: The 6-digit code from the SMS, as a string, because it may start with 0.
+          examples:
+            - '048213'
+      examples:
+        - phone_number: '+84901234567'
+          app: customer
+          code: '048213'
+    SessionTokens:
+      title: SessionTokens
+      description: Tokens of one signed-in session.
+      type: object
+      required:
+        - access_token
+        - access_token_expires_at
+        - refresh_token
+        - refresh_token_expires_at
+      properties:
+        access_token:
+          type: string
+          description: 'JWT for `Authorization: Bearer <token>`. Clients do not read what is inside.'
+          examples:
+            - eyJhbGciOiJFUzI1NiJ9.example.signature
+        access_token_expires_at:
+          allOf:
+            - $ref: '#/components/schemas/Timestamp'
+          description: 15 minutes after the token was issued.
+          format: date-time
+        refresh_token:
+          type: string
+          description: Opaque and good for one use. Store it in the device's secure storage.
+          examples:
+            - rt_example_7f3c1b
+        refresh_token_expires_at:
+          allOf:
+            - $ref: '#/components/schemas/Timestamp'
+          description: 30 days after the token was issued. Every refresh starts a new 30 days.
+          format: date-time
+      examples:
+        - access_token: eyJhbGciOiJFUzI1NiJ9.example.signature
+          access_token_expires_at: '2026-12-24T08:45:00Z'
+          refresh_token: rt_example_7f3c1b
+          refresh_token_expires_at: '2027-01-23T08:30:00Z'
+    SignInResult:
+      title: SignInResult
+      description: Tokens of the new session, and whether this sign-in created the account.
+      allOf:
+        - $ref: '#/components/schemas/SessionTokens'
+        - type: object
+          required:
+            - is_new_account
+          properties:
+            is_new_account:
+              type: boolean
+              description: True when this sign-in created the account, so the app can ask for a name.
+              examples:
+                - true
+      examples:
+        - access_token: eyJhbGciOiJFUzI1NiJ9.example.signature
+          access_token_expires_at: '2026-12-24T08:45:00Z'
+          refresh_token: rt_example_7f3c1b
+          refresh_token_expires_at: '2027-01-23T08:30:00Z'
+          is_new_account: true
+    TokenRefresh:
+      title: TokenRefresh
+      description: Exchanges a refresh token for new tokens.
+      type: object
+      required:
+        - refresh_token
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          description: The newest refresh token of the session.
+          examples:
+            - rt_example_7f3c1b
+      examples:
+        - refresh_token: rt_example_7f3c1b
+    AccountRole:
+      title: AccountRole
+      description: What an account may act as. More roles may be added, so clients ignore values they do not know.
+      type: string
+      enum:
+        - customer
+        - partner
+      examples:
+        - customer
+    AccountGender:
+      title: AccountGender
+      description: Gender the person chose to share.
+      type: string
+      enum:
+        - female
+        - male
+        - other
+      examples:
+        - female
+    Account:
+      title: Account
+      description: The signed-in person's own account. Never returned for anyone else.
+      type: object
+      required:
+        - id
+        - phone_number
+        - roles
+        - display_name
+        - email
+        - language
+        - avatar_url
+        - gender
+        - birth_on
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/ResourceId'
+        phone_number:
+          $ref: '#/components/schemas/PhoneNumber'
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Roles of the account. One phone number has one account, which can be both customer and partner.
+          items:
+            $ref: '#/components/schemas/AccountRole'
+        display_name:
+          type:
+            - string
+            - 'null'
+          description: Name shown in the apps; `null` until the person sets it.
+          examples:
+            - Nguyễn Văn An
+        email:
+          type:
+            - string
+            - 'null'
+          format: email
+          description: Contact address, not verified and not used to sign in.
+          examples:
+            - an.nguyen@example.com
+        language:
+          $ref: '#/components/schemas/LanguageCode'
+        avatar_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          description: Address of the profile picture; `null` when there is none.
+          examples:
+            - https://files.example.com/avatars/01938b6e.jpg
+        gender:
+          description: '`null` when not given.'
+          oneOf:
+            - $ref: '#/components/schemas/AccountGender'
+            - type: 'null'
+        birth_on:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: Birth date; `null` when not given.
+          examples:
+            - '1990-04-30'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+      examples:
+        - id: 01938b6e-7c1a-7d2e-9f00-5a1b2c3d4e5f
+          phone_number: '+84901234567'
+          roles:
+            - customer
+          display_name: Nguyễn Văn An
+          email: null
+          language: vi
+          avatar_url: null
+          gender: null
+          birth_on: '1990-04-30'
+          created_at: '2026-12-24T08:30:00Z'
+    AccountUpdate:
+      title: AccountUpdate
+      description: Fields to change. Fields left out keep their value; `null` clears a field that allows it.
+      type: object
+      minProperties: 1
+      properties:
+        display_name:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 100
+          description: Name shown in the apps.
+          examples:
+            - Nguyễn Văn An
+        email:
+          type:
+            - string
+            - 'null'
+          format: email
+          maxLength: 254
+          description: Contact address. It is not verified and not used to sign in.
+          examples:
+            - an.nguyen@example.com
+        language:
+          $ref: '#/components/schemas/LanguageCode'
+        gender:
+          description: '`null` clears it.'
+          oneOf:
+            - $ref: '#/components/schemas/AccountGender'
+            - type: 'null'
+        birth_on:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: Birth date, in the past.
+          examples:
+            - '1990-04-30'
+      examples:
+        - display_name: Nguyễn Văn An
+          language: en
   parameters:
     Limit:
       name: limit
@@ -543,3 +1152,15 @@ components:
             status: 503
             code: service_unavailable
             detail: The service is starting or under maintenance
+    AccountDisabled:
+      description: Account disabled
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            type: /problems/account_disabled
+            title: Account disabled
+            status: 403
+            code: account_disabled
+            detail: This account is disabled. Contact support

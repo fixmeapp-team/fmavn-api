@@ -76,7 +76,12 @@ jobs:
           case "$image_user" in
             ''|0|0:*|root|root:*) echo "::error::The image runs as root"; exit 1 ;;
           esac
-          docker run --detach --name release-api fmavn-api:ci
+          if docker run --rm fmavn-api:ci; then
+            echo "::error::The image starts without ACCESS_TOKEN_KEY"; exit 1
+          fi
+          # A throwaway key: the image does not start without one (ADR 0003).
+          token_key=$(docker run --rm --env APP_ENV=local fmavn-api:ci access-token:key)
+          docker run --detach --name release-api --env "$token_key" fmavn-api:ci
           for attempt_number in $(seq 30); do
             health_status=$(docker inspect --format '{{.State.Health.Status}}' release-api)
             [ "$health_status" = healthy ] && exit 0

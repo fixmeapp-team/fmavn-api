@@ -2,11 +2,13 @@ package feature_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"go.laravel.com/laraveltest"
 
 	"app/bootstrap"
+	"app/identity"
 	"app/support/apiproblems"
 	"app/system"
 	"app/tests"
@@ -46,6 +48,7 @@ func TestHealthStatusAnswersWithoutDatabase(t *testing.T) {
 // Load balancers and container health checks call the API by IP address.
 func TestHealthStatusAnswersOnAnyHostInProduction(t *testing.T) {
 	client := laraveltest.New(t, bootstrap.Options(), laraveltest.Env(map[string]string{
+		"ACCESS_TOKEN_KEY":  createAccessTokenKey(t),
 		"APP_ENV":           "production",
 		"APP_DEBUG":         "false",
 		"APP_KEY":           "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -71,4 +74,10 @@ func TestHealthStatusRejectsOtherMethods(t *testing.T) {
 
 func TestFrameworkHealthPageIsGone(t *testing.T) {
 	tests.New(t).Get("/up").AssertStatus(http.StatusNotFound)
+}
+
+func createAccessTokenKey(t *testing.T) string {
+	keyLine := tests.New(t).Command(identity.KEY_COMMAND_NAME).AssertSuccessful().Stdout
+
+	return strings.TrimSpace(strings.TrimPrefix(keyLine, "ACCESS_TOKEN_KEY="))
 }

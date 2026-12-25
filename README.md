@@ -41,6 +41,7 @@ Your PostgreSQL role must be allowed to create databases (tests create their own
 ```sh
 cp .env.example .env      # adjust DATABASE_URL if you don't use the local socket
 go run . key:generate     # writes APP_KEY into .env
+go run . access-token:key >> .env   # the key that signs access tokens
 make database             # once: database, schemas, framework tables
 make dev                  # run, rebuild on change
 ```
@@ -57,6 +58,7 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 |---|---|
 | `port is already allocated` or `address already in use` on 8080 | Set another `SERVER_PORT` in `.env`; both ways use it |
 | The same on 5433 | Set another `POSTGRES_PORT` in `.env` |
+| `ACCESS_TOKEN_KEY is not set` | Outside `APP_ENV=local` the API needs a key: see [Access tokens](#access-tokens). If you run it on your machine, `.env` is missing |
 | `docker: 'compose' is not a docker command` | Install the Compose plugin, see above |
 | `connection refused` or no such socket, native | PostgreSQL is not running, or its socket is elsewhere (`/tmp` with Homebrew): change `host=` in `DATABASE_URL` |
 | `database "fma_fixmeappvn" already exists` from `make database` | It was created before; run `go run . migrate` |
@@ -65,7 +67,7 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 
 ### Release image
 
-`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. It needs `APP_KEY`, `APP_URL` and `DATABASE_URL`. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. It needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. It does not run migrations on its own: run it once with `migrate --force` before each deploy.
 
 ## Modules
 
@@ -97,6 +99,20 @@ It also builds the release image, and a second job, `docker-checks`, starts the 
 
 The Go version is set in the workflow, in `Dockerfile` and in `go.mod`; change them together.
 
+## Access tokens
+
+Every endpoint needs a valid access token (`Authorization: Bearer …`), except the public ones in `identity/public_endpoints.go`. A new endpoint is protected without doing anything; its handler reads the caller with `identity.GetCurrentAccount`.
+
+Tokens are signed with `ACCESS_TOKEN_KEY`. On your machine it is optional: without it, the API makes a temporary key at every start, and access tokens from before the restart stop working. To keep them, add a key to `.env`; Docker reads it too:
+
+```sh
+go run . access-token:key >> .env
+# without Go on your machine:
+docker compose run --rm --no-deps migrate go run . access-token:key >> .env
+```
+
+For servers, print one with `APP_ENV=local go run . access-token:key`, use a different key in every environment, and keep it in the platform's secret store. [ADR 0003](docs/adr/0003-access-token-format.md) explains the format and how to replace a key.
+
 ## Error responses
 
 Every 4xx and 5xx response uses the contract's `ProblemDetails` shape:
@@ -105,10 +121,11 @@ Every 4xx and 5xx response uses the contract's `ProblemDetails` shape:
 {"type":"/problems/not_found","title":"Not Found","status":404,"code":"not_found","detail":"Not Found"}
 ```
 
-The `code` comes from the HTTP status (`not_found`, `validation_failed`, `rate_limited` …) unless a domain error sets its own with `GetProblemCode()`. Validation failures list each field in `errors` (see `support/apiproblems`).
+The `code` comes from the HTTP status (`not_found`, `validation_failed`, `rate_limited` …) unless a domain error sets its own with `apiproblems.NewCodedProblem`. Validation failures list each field in `errors` (see `support/apiproblems`).
 
 ## Decisions
 
 - [ADR 0001](docs/adr/0001-laravel-for-go.md): built on Laravel for Go (beta, version pinned), API-only, one module per business domain.
 - [ADR 0002](docs/adr/0002-database-layout.md): one PostgreSQL database `fma_fixmeappvn`, one schema per module.
+- [ADR 0003](docs/adr/0003-access-token-format.md): access tokens are ES256 JWTs, and the session is read on every request.
 - [All decisions for this repository](docs/adr/README.md). Decisions that span repositories are in [`fmavn-contracts/docs/adr`](https://github.com/fixmeapp-team/fmavn-contracts/tree/main/docs/adr).

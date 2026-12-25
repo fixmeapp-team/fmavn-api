@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,4 +70,31 @@ func loadContractDocument() (any, error) {
 	}
 
 	return jsonschema.UnmarshalJSON(bytes.NewReader(contractJson))
+}
+
+// ListPublicOperations returns the operations that the contract opens to
+// everyone (`security: []`), as "GET /v1/health", sorted.
+func ListPublicOperations(t testing.TB) []string {
+	t.Helper()
+
+	var contractDocument struct {
+		Paths map[string]map[string]struct {
+			Security *[]any `yaml:"security"`
+		} `yaml:"paths"`
+	}
+	if yamlError := yaml.Unmarshal(contractYaml, &contractDocument); yamlError != nil {
+		t.Fatal(yamlError)
+	}
+
+	var publicOperations []string
+	for contractPath, operationMap := range contractDocument.Paths {
+		for httpMethod, pathOperation := range operationMap {
+			if pathOperation.Security != nil && len(*pathOperation.Security) == 0 {
+				publicOperations = append(publicOperations, strings.ToUpper(httpMethod)+" "+contractPath)
+			}
+		}
+	}
+	slices.Sort(publicOperations)
+
+	return publicOperations
 }
