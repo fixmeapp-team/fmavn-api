@@ -6,7 +6,7 @@ The API has one Go package per business domain, at the repository root ([ADR 000
 
 | Module | Holds |
 |---|---|
-| `system` | Health check, supported languages |
+| `system` | Health check, supported languages, which web addresses may call the API |
 | `identity` | Accounts, phone OTP sign-in, access tokens |
 | `customer` | Customer profiles and addresses |
 | `partner` | Partner onboarding, documents, approval |

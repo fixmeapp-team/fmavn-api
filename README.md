@@ -61,6 +61,7 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 | The same on 5433 | Set another `POSTGRES_PORT` in `.env` |
 | `ACCESS_TOKEN_KEY is not set` | Outside `APP_ENV=local` the API needs a key: see [Access tokens](#access-tokens). If you run it on your machine, `.env` is missing |
 | `docker: 'compose' is not a docker command` | Install the Compose plugin, see above |
+| A web app says it cannot connect, but `curl` works | Add its address to `WEB_ORIGINS` in `.env` and restart |
 | `connection refused` or no such socket, native | PostgreSQL is not running, or its socket is elsewhere (`/tmp` with Homebrew): change `host=` in `DATABASE_URL` |
 | `database "fma_fixmeappvn" already exists` from `make database` | It was created before; run `go run . migrate` and `go run . geo:load` |
 | `GET /v1/provinces` returns an empty list | The list is not loaded: `make migrate` (Docker) or `go run . geo:load` (native) |
@@ -70,7 +71,7 @@ Logs are JSON lines on standard output; set `LOG_FORMAT=text` in `.env` for easi
 
 ### Release image
 
-`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups, and every minute cancels bookings that found no partner (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. It does not run migrations on its own: run it once with `migrate --force` and once with `geo:load` before each deploy.
+`docker build -t fmavn-api .` builds the image to deploy: one binary, no Go toolchain, not root, with a health check on `/v1/health`. Run the same image a second time with the command `queue:work` (and without its health check): that worker sends the SMS. Run it a third time with `schedule:work`: that scheduler starts the daily clean-ups, and every minute cancels bookings that found no partner (`schedule:list` shows them, times are UTC). The API needs `APP_KEY`, `APP_URL`, `DATABASE_URL` and `ACCESS_TOKEN_KEY`, and does not start without the last one. Behind a load balancer, set `TRUSTED_PROXIES` too. Set `WEB_ORIGINS` to the addresses of the web apps, or browsers cannot use the API. It does not run migrations on its own: run it once with `migrate --force` and once with `geo:load` before each deploy.
 
 ## Modules
 
@@ -185,6 +186,12 @@ A booking that is still `new` at its start time is canceled by the system, usual
 When an account is deleted, its open bookings are canceled at once. Seven days later a nightly task removes name, phone number, street, notes, map point and the customer's cancel reason from all its bookings.
 
 `booking.BookingCreated` is dispatched after saving. No partner can take a booking yet, so do not open this to real customers.
+
+## Web apps
+
+A browser lets a web page read our answers only when the API allows the address of that page (CORS). `WEB_ORIGINS` lists these addresses, exactly as the browser shows them: scheme, host and port. Without it, no web page can call the API; phones and servers always can. The API does not start with a `*` or a path in the list.
+
+The web apps send no cookies: tokens travel in the `Authorization` header and the JSON body ([`fmavn-contracts` ADR 0014](https://github.com/fixmeapp-team/fmavn-contracts/tree/main/docs/adr)).
 
 ## Error responses
 
