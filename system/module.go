@@ -1,4 +1,5 @@
-// Package system provides the health check and the supported languages.
+// Package system provides the health check, the supported languages and the
+// rules for calls from web apps.
 package system
 
 import (
@@ -10,8 +11,16 @@ import (
 type SystemModule struct{}
 
 func (SystemModule) Register(appRegistrar *laravel.Registrar) error {
+	webOrigins, err := loadWebOrigins(appRegistrar.Env())
+	if err != nil {
+		return err
+	}
+
 	appRegistrar.API(registerRoutes)
 	appRegistrar.Middleware(allowHealthOnAnyHost)
+	appRegistrar.Middleware(func(middlewareStacks *laravel.Middleware) {
+		allowWebOrigins(middlewareStacks, webOrigins)
+	})
 	appRegistrar.Middleware(func(middlewareStacks *laravel.Middleware) {
 		// The framework would turn "" into null, but null clears a field in this
 		// API while "" is a mistake.
